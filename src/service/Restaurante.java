@@ -17,6 +17,15 @@ public class Restaurante {
         menu.add(new Prato("Picanha", 58.00, "Carne nobre grelhada"));
         menu.add(new Prato("Salada Caesar", 24.00, "Alface, croutons e frango"));
         menu.add(new Prato("Refrigerante", 6.00, "Lata 350ml"));
+     
+    // Cardápio...
+    // Carrega pedidos salvos
+    pedidos = PersistenciaTxt.carregarPedidos();
+    // Ajusta próximo número
+    proximoPedido = pedidos.stream()
+        .mapToInt(Pedido::getNumero).max().orElse(0) + 1;
+    
+
     }
 
     public void mostrarMenu() {
@@ -59,4 +68,10 @@ public class Restaurante {
                 .mapToDouble(Pedido::calcularTotal)
                 .sum();
     }
+
+   
+public void salvarDados() {
+    PersistenciaTxt.salvarPedidos(pedidos);
 }
+}
+

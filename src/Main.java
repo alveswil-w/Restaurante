@@ -22,7 +22,7 @@ public class Main {
                 default -> System.out.println("Opção inválida!");
             }
         } while (opcao != 0);
-
+        restaurante.salvarDados();
         scanner.close();
     }
 
@@ -80,4 +80,5 @@ public class Main {
         System.out.print(msg);
         return scanner.nextLine();
     }
+    
 }
