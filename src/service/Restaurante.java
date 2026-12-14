@@ -11,21 +11,22 @@ public class Restaurante {
     private int proximoPedido = 1;
 
     public Restaurante() {
-        // Cardápio inicial
+        // 1. Cardápio inicial
         menu.add(new Prato("Feijoada", 35.90, "Prato típico brasileiro"));
         menu.add(new Prato("Moqueca", 42.50, "Peixe com leite de coco"));
         menu.add(new Prato("Picanha", 58.00, "Carne nobre grelhada"));
         menu.add(new Prato("Salada Caesar", 24.00, "Alface, croutons e frango"));
         menu.add(new Prato("Refrigerante", 6.00, "Lata 350ml"));
-     
-    // Cardápio...
-    // Carrega pedidos salvos
-    pedidos = PersistenciaTxt.carregarPedidos();
-    // Ajusta próximo número
-    proximoPedido = pedidos.stream()
-        .mapToInt(Pedido::getNumero).max().orElse(0) + 1;
-    
 
+        // 2. Inicializa SQLite e carrega dados salvos
+        PersistenciaSQLite.inicializarBanco();
+        pedidos = PersistenciaSQLite.carregarPedidos();
+
+        // 3. Ajusta o próximo número de pedido com base no que já existe no banco
+        proximoPedido = pedidos.stream()
+            .mapToInt(Pedido::getNumero)
+            .max()
+            .orElse(0) + 1;
     }
 
     public void mostrarMenu() {
@@ -69,9 +70,11 @@ public class Restaurante {
                 .sum();
     }
 
-   
-public void salvarDados() {
-    PersistenciaTxt.salvarPedidos(pedidos);
+    // NOVO: Salva todos os pedidos no SQLite
+    public void salvarDados() {
+        for (Pedido p : pedidos) {
+            PersistenciaSQLite.salvarPedido(p);
+        }
+        System.out.println("Todos os pedidos foram salvos no banco de dados.");
+    }
 }
-}
-

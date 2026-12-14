@@ -1,6 +1,7 @@
 import model.Pedido;
 import model.Prato;
 import service.Restaurante;
+import service.PersistenciaSQLite; // <-- IMPORT ADICIONADO AQUI
 import java.util.Scanner;
 
 public class Main {
@@ -38,6 +39,7 @@ public class Main {
         System.out.println("╚══════════════════════════╝");
     }
 
+    // ESTE É O MÉTODO SUBSTITUÍDO (já com o salvamento no SQLite)
     private static void fazerPedido() {
         Pedido pedido = restaurante.criarPedido();
         System.out.println("\nNovo pedido #" + pedido.getNumero());
@@ -63,6 +65,9 @@ public class Main {
             pedido.pagar();
             System.out.println("Pedido pago com sucesso!");
         }
+
+        // Salva no SQLite imediatamente após finalizar o pedido
+        PersistenciaSQLite.salvarPedido(pedido);
     }
 
     private static int lerInteiro(String msg) {
@@ -80,5 +85,4 @@ public class Main {
         System.out.print(msg);
         return scanner.nextLine();
     }
-    
 }
