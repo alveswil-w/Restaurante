@@ -13,7 +13,9 @@ public class Pedido {
     }
 
     public void adicionarItem(Prato prato) {
-        itens.add(prato);
+        if (prato != null) {
+            itens.add(prato);
+        }
     }
 
     public double calcularTotal() {

@@ -1,4 +1,4 @@
-package service;
+package model.dao;
 
 import model.Pedido;
 import model.Prato;
