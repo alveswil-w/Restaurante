@@ -10,9 +10,9 @@ public class Restaurante {
 
     public Restaurante() {
         menu.add(new Prato("Feijoada", 35.90, "Prato típico brasileiro"));
-        menu.add(new Prato("Moqueca", 42.50, "Peixe com leite de coco"));
+        menu.add(new Prato("Salmão", 42.50, "Peixe grelhado com ervas finas"));
         menu.add(new Prato("Picanha", 58.00, "Carne nobre grelhada"));
-        menu.add(new Prato("Salada Caesar", 24.00, "Alface, croutons e frango"));
+        menu.add(new Prato("Pernil Assado", 24.00, "Carne suína assada lentamente"));
         menu.add(new Prato("Refrigerante", 6.00, "Lata 350ml"));
     }
 
