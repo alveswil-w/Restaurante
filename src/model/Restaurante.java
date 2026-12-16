@@ -8,15 +8,9 @@ public class Restaurante {
     private List<Pedido> pedidos = new ArrayList<>();
     private int proximoPedido = 1;
 
-    public Restaurante() {
-        menu.add(new Prato("Feijoada", 35.90, "Prato típico brasileiro"));
-        menu.add(new Prato("Salmão", 42.50, "Peixe grelhado com ervas finas"));
-        menu.add(new Prato("Picanha", 58.00, "Carne nobre grelhada"));
-        menu.add(new Prato("Pernil Assado", 24.00, "Carne suína assada lentamente"));
-        menu.add(new Prato("Refrigerante", 6.00, "Lata 350ml"));
-    }
-
     public List<Prato> getMenu() { return menu; }
+
+    public void setMenu(List<Prato> menu) { this.menu = menu; }
 
     public Prato getPrato(int index) {
         if (index < 0 || index >= menu.size()) return null;

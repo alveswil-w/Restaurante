@@ -1,11 +1,6 @@
 package model.dao;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import model.Pedido;
@@ -15,12 +10,22 @@ public class PersistenciaSQLite {
     private static final String URL = "jdbc:sqlite:restaurante.db";
 
     public static void inicializarBanco() {
+        String sqlPratos = """
+            CREATE TABLE IF NOT EXISTS pratos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT NOT NULL,
+                preco REAL NOT NULL,
+                descricao TEXT
+            );
+            """;
+
         String sqlPedidos = """
             CREATE TABLE IF NOT EXISTS pedidos (
                 numero INTEGER PRIMARY KEY,
                 pago INTEGER NOT NULL DEFAULT 0
             );
             """;
+
         String sqlItens = """
             CREATE TABLE IF NOT EXISTS itens_pedido (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -30,14 +35,128 @@ public class PersistenciaSQLite {
                 FOREIGN KEY (pedido_numero) REFERENCES pedidos(numero) ON DELETE CASCADE
             );
             """;
+
         try (Connection conn = DriverManager.getConnection(URL);
              Statement stmt = conn.createStatement()) {
+            stmt.execute(sqlPratos);
             stmt.execute(sqlPedidos);
             stmt.execute(sqlItens);
+            inserirPratosIniciaisSeVazio(conn);
         } catch (SQLException e) {
             System.err.println("Erro ao inicializar banco: " + e.getMessage());
         }
     }
+
+    private static void inserirPratosIniciaisSeVazio(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM pratos")) {
+            if (rs.next() && rs.getInt(1) == 0) {
+                String sql = "INSERT INTO pratos (nome, preco, descricao) VALUES (?, ?, ?)";
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    Object[][] iniciais = {
+                        {"Feijoada", 35.90, "Prato típico brasileiro"},
+                        {"Salmão", 42.50, "Peixe grelhado com ervas finas"},
+                        {"Picanha", 58.00, "Carne nobre grelhada"},
+                        {"Pernil Assado", 24.00, "Carne suína assada lentamente"},
+                        {"Refrigerante", 6.00, "Lata 350ml"}
+                    };
+                    for (Object[] p : iniciais) {
+                        ps.setString(1, (String) p[0]);
+                        ps.setDouble(2, (Double) p[1]);
+                        ps.setString(3, (String) p[2]);
+                        ps.addBatch();
+                    }
+                    ps.executeBatch();
+                }
+            }
+        }
+    }
+
+    // ================= CRUD DE PRATOS =================
+
+    public static List<Prato> listarPratos() {
+        List<Prato> pratos = new ArrayList<>();
+        String sql = "SELECT id, nome, preco, descricao FROM pratos ORDER BY id";
+        try (Connection conn = DriverManager.getConnection(URL);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                pratos.add(new Prato(
+                    rs.getInt("id"),
+                    rs.getString("nome"),
+                    rs.getDouble("preco"),
+                    rs.getString("descricao")
+                ));
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao listar pratos: " + e.getMessage());
+        }
+        return pratos;
+    }
+
+    public static Prato buscarPratoPorId(int id) {
+        String sql = "SELECT id, nome, preco, descricao FROM pratos WHERE id = ?";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new Prato(
+                        rs.getInt("id"),
+                        rs.getString("nome"),
+                        rs.getDouble("preco"),
+                        rs.getString("descricao")
+                    );
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao buscar prato: " + e.getMessage());
+        }
+        return null;
+    }
+
+    public static boolean inserirPrato(Prato prato) {
+        String sql = "INSERT INTO pratos (nome, preco, descricao) VALUES (?, ?, ?)";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, prato.getNome());
+            ps.setDouble(2, prato.getPreco());
+            ps.setString(3, prato.getDescricao());
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("Erro ao inserir prato: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static boolean atualizarPrato(Prato prato) {
+        String sql = "UPDATE pratos SET nome = ?, preco = ?, descricao = ? WHERE id = ?";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, prato.getNome());
+            ps.setDouble(2, prato.getPreco());
+            ps.setString(3, prato.getDescricao());
+            ps.setInt(4, prato.getId());
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("Erro ao atualizar prato: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static boolean deletarPrato(int id) {
+        String sql = "DELETE FROM pratos WHERE id = ?";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("Erro ao deletar prato: " + e.getMessage());
+            return false;
+        }
+    }
+
+    // ================= PEDIDOS =================
 
     public static void salvarPedido(Pedido pedido) {
         String sqlPedido = "INSERT OR REPLACE INTO pedidos (numero, pago) VALUES (?, ?)";
@@ -93,8 +212,7 @@ public class PersistenciaSQLite {
                 }
                 String nomePrato = rs.getString("nome_prato");
                 if (nomePrato != null) {
-                    pedidoAtual.adicionarItem(
-                        new Prato(nomePrato, rs.getDouble("preco"), ""));
+                    pedidoAtual.adicionarItem(new Prato(nomePrato, rs.getDouble("preco"), ""));
                 }
             }
         } catch (SQLException e) {
@@ -103,4 +221,3 @@ public class PersistenciaSQLite {
         return pedidos;
     }
 }
-

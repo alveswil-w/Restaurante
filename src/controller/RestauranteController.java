@@ -11,16 +11,22 @@ public class RestauranteController {
 
     public RestauranteController() {
         restaurante = new Restaurante();
-
-        // Inicializa o SQLite e carrega os pedidos salvos
         PersistenciaSQLite.inicializarBanco();
+
         List<Pedido> pedidosSalvos = PersistenciaSQLite.carregarPedidos();
         restaurante.carregarPedidosDoBanco(pedidosSalvos);
-        
-        // PersistenciaTxt.carregarPedidos(); // (antiga persistência em TXT - desativada)
+
+        atualizarMenuDoBanco();
     }
 
-    public List<Prato> getMenu() {
+    private void atualizarMenuDoBanco() {
+        restaurante.setMenu(PersistenciaSQLite.listarPratos());
+    }
+
+    // ================= CRUD DE PRATOS =================
+
+    public List<Prato> listarPratos() {
+        atualizarMenuDoBanco();
         return restaurante.getMenu();
     }
 
@@ -31,6 +37,30 @@ public class RestauranteController {
     public Prato getPrato(int index) {
         return restaurante.getPrato(index);
     }
+
+    public Prato buscarPratoPorId(int id) {
+        return PersistenciaSQLite.buscarPratoPorId(id);
+    }
+
+    public boolean inserirPrato(String nome, double preco, String descricao) {
+        boolean ok = PersistenciaSQLite.inserirPrato(new Prato(nome, preco, descricao));
+        atualizarMenuDoBanco();
+        return ok;
+    }
+
+    public boolean atualizarPrato(int id, String nome, double preco, String descricao) {
+        boolean ok = PersistenciaSQLite.atualizarPrato(new Prato(id, nome, preco, descricao));
+        atualizarMenuDoBanco();
+        return ok;
+    }
+
+    public boolean deletarPrato(int id) {
+        boolean ok = PersistenciaSQLite.deletarPrato(id);
+        atualizarMenuDoBanco();
+        return ok;
+    }
+
+    // ================= PEDIDOS =================
 
     public Pedido iniciarPedido() {
         return restaurante.criarPedido();
@@ -58,7 +88,6 @@ public class RestauranteController {
     public void salvarTodosPedidos() {
         for (Pedido p : restaurante.getPedidos()) {
             PersistenciaSQLite.salvarPedido(p);
-            // PersistenciaTxt.salvarPedidos(restaurante.getPedidos()); // (antiga persistência em TXT - desativada)
         }
     }
 }
