@@ -37,32 +37,40 @@ public class WebView {
     }
 
     // ================= ARQUIVOS ESTÁTICOS (HTML/CSS/JS) =================
+    // ================= ARQUIVOS ESTÁTICOS (HTML/CSS/JS) =================
 
     private void servirEstatico(HttpExchange exchange) throws IOException {
-        String path = exchange.getRequestURI().getPath();
-        if (path.equals("/") || path.isEmpty()) {
-            path = "/index.html";
-        }
+        try {
+            String path = exchange.getRequestURI().getPath();
+            if (path.equals("/") || path.isEmpty()) {
+                path = "/index.html";
+            }
 
-        // Evita path traversal (../)
-        Path arquivo = webDir.resolve(path.substring(1)).normalize();
-        if (!arquivo.startsWith(webDir) || !Files.exists(arquivo) || Files.isDirectory(arquivo)) {
-            arquivo = webDir.resolve("index.html");
-        }
+            // Evita path traversal (../)
+            Path arquivo = webDir.resolve(path.substring(1)).normalize();
+            if (!arquivo.startsWith(webDir) || !Files.exists(arquivo) || Files.isDirectory(arquivo)) {
+                arquivo = webDir.resolve("index.html");
+            }
 
-        String contentType = "text/plain; charset=UTF-8";
-        String nome = arquivo.getFileName().toString().toLowerCase();
-        if (nome.endsWith(".html")) contentType = "text/html; charset=UTF-8";
-        else if (nome.endsWith(".css")) contentType = "text/css; charset=UTF-8";
-        else if (nome.endsWith(".js")) contentType = "application/javascript; charset=UTF-8";
+            String contentType = "text/plain; charset=UTF-8";
+            String nome = arquivo.getFileName().toString().toLowerCase();
+            if (nome.endsWith(".html")) contentType = "text/html; charset=UTF-8";
+            else if (nome.endsWith(".css")) contentType = "text/css; charset=UTF-8";
+            else if (nome.endsWith(".js")) contentType = "application/javascript; charset=UTF-8";
 
-        byte[] bytes = Files.readAllBytes(arquivo);
-        exchange.getResponseHeaders().add("Content-Type", contentType);
-        exchange.sendResponseHeaders(200, bytes.length);
-        try (OutputStream os = exchange.getResponseBody()) {
-            os.write(bytes);
+            byte[] bytes = Files.readAllBytes(arquivo);
+            exchange.getResponseHeaders().add("Content-Type", contentType);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        } catch (Exception e) {
+            System.err.println("Erro ao servir estático: " + e.getMessage());
+            e.printStackTrace();
+            responderJson(exchange, 500, "{\"erro\":\"Erro interno\"}");
         }
     }
+  
 
     // ================= API: GET /api/pratos | POST /api/pratos =================
 
