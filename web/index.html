@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restaurante - Cardápio</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🍽️ Restaurante</h1>
+            <p class="subtitle">Gestão do Cardápio</p>
+        </header>
+
+        <!-- Formulário CRUD -->
+        <section class="card">
+            <h2 id="formTitulo">Adicionar Prato</h2>
+            <form id="formPrato">
+                <input type="hidden" id="pratoId">
+                <div class="grid">
+                    <input type="text" id="nome" placeholder="Nome do prato" required>
+                    <input type="number" id="preco" step="0.01" min="0" placeholder="Preço (ex: 35.90)" required>
+                    <input type="text" id="descricao" placeholder="Descrição" required>
+                </div>
+                <div class="acoes">
+                    <button type="submit" id="btnSalvar" class="btn primary">Salvar</button>
+                    <button type="button" id="btnCancelar" class="btn secondary hidden">Cancelar</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Cardápio -->
+        <section class="card">
+            <h2>Cardápio</h2>
+            <table id="tabelaPratos">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Nome</th>
+                        <th>Preço</th>
+                        <th>Descrição</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="corpoTabela"></tbody>
+            </table>
+            <p id="vazio" class="vazio hidden">Nenhum prato cadastrado.</p>
+        </section>
+    </div>
+
+    <script src="/app.js"></script>
+</body>
+</html>

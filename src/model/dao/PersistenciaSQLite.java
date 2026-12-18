@@ -94,6 +94,30 @@ public class PersistenciaSQLite {
         return pratos;
     }
 
+    // NOVO MÉTODO ADICIONADO: listarCardapio()
+    public static List<Prato> listarCardapio() {
+        List<Prato> cardapio = new ArrayList<>();
+        String sql = "SELECT id, nome, preco, descricao FROM pratos ORDER BY id";
+
+        try (Connection conn = DriverManager.getConnection(URL);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+
+            while (rs.next()) {
+                Prato prato = new Prato(
+                    rs.getInt("id"),
+                    rs.getString("nome"),
+                    rs.getDouble("preco"),
+                    rs.getString("descricao")
+                );
+                cardapio.add(prato);
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao listar cardápio: " + e.getMessage());
+        }
+        return cardapio;
+    }
+
     public static Prato buscarPratoPorId(int id) {
         String sql = "SELECT id, nome, preco, descricao FROM pratos WHERE id = ?";
         try (Connection conn = DriverManager.getConnection(URL);

@@ -1,10 +1,15 @@
 import controller.RestauranteController;
-import view.RestauranteView;
+import view.WebView;
 
 public class Main {
     public static void main(String[] args) {
         RestauranteController controller = new RestauranteController();
-        RestauranteView view = new RestauranteView(controller);
-        view.iniciar();
+        WebView view = new WebView(controller);
+        try {
+            view.iniciar();
+        } catch (Exception e) {
+            System.err.println("Erro ao iniciar servidor: " + e.getMessage());
+            e.printStackTrace();
+        }
     }
 }

@@ -30,6 +30,10 @@ public class RestauranteController {
         return restaurante.getMenu();
     }
 
+    public List<Prato> listarCardapio() {
+        return PersistenciaSQLite.listarCardapio();
+    }
+
     public int getTamanhoMenu() {
         return restaurante.getTamanhoMenu();
     }
