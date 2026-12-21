@@ -94,7 +94,6 @@ public class PersistenciaSQLite {
         return pratos;
     }
 
-    // NOVO MÉTODO ADICIONADO: listarCardapio()
     public static List<Prato> listarCardapio() {
         List<Prato> cardapio = new ArrayList<>();
         String sql = "SELECT id, nome, preco, descricao FROM pratos ORDER BY id";
@@ -210,6 +209,20 @@ public class PersistenciaSQLite {
             conn.commit();
         } catch (SQLException e) {
             System.err.println("Erro ao salvar pedido: " + e.getMessage());
+        }
+    }
+
+    // NOVO MÉTODO ADICIONADO
+    public static boolean atualizarStatusPagamento(int numeroPedido, boolean pago) {
+        String sql = "UPDATE pedidos SET pago = ? WHERE numero = ?";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, pago ? 1 : 0);
+            ps.setInt(2, numeroPedido);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("Erro ao atualizar pagamento: " + e.getMessage());
+            return false;
         }
     }
 

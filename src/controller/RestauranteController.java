@@ -70,11 +70,46 @@ public class RestauranteController {
         return restaurante.criarPedido();
     }
 
+    public Pedido criarPedido() {
+        Pedido pedido = restaurante.criarPedido();
+        PersistenciaSQLite.salvarPedido(pedido);
+        return pedido;
+    }
+
+    public Pedido buscarPedidoPorNumero(int numero) {
+        return restaurante.getPedidos().stream()
+                .filter(p -> p.getNumero() == numero)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public boolean adicionarItemPedido(int numeroPedido, int idPrato) {
+        Pedido pedido = buscarPedidoPorNumero(numeroPedido);
+        Prato prato = PersistenciaSQLite.buscarPratoPorId(idPrato);
+        if (pedido != null && prato != null) {
+            pedido.adicionarItem(prato);
+            PersistenciaSQLite.salvarPedido(pedido);
+            return true;
+        }
+        return false;
+    }
+
     public void adicionarItem(Pedido pedido, int indexPrato) {
         Prato prato = restaurante.getPrato(indexPrato);
         if (prato != null) {
             pedido.adicionarItem(prato);
         }
+    }
+
+    public boolean pagarPedido(int numeroPedido) {
+        Pedido pedido = buscarPedidoPorNumero(numeroPedido);
+        if (pedido != null) {
+            pedido.pagar();
+            PersistenciaSQLite.atualizarStatusPagamento(numeroPedido, true);
+            PersistenciaSQLite.salvarPedido(pedido);
+            return true;
+        }
+        return false;
     }
 
     public void finalizarPedido(Pedido pedido) {
@@ -95,3 +130,4 @@ public class RestauranteController {
         }
     }
 }
+

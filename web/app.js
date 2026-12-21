@@ -1,5 +1,8 @@
 const API = "/api/pratos";
+const API_PEDIDOS = "/api/pedidos";
+const API_FATURAMENTO = "/api/faturamento";
 
+// ================= ELEMENTOS DE PRATOS =================
 const corpoTabela = document.getElementById("corpoTabela");
 const form = document.getElementById("formPrato");
 const pratoIdInput = document.getElementById("pratoId");
@@ -11,7 +14,24 @@ const btnCancelar = document.getElementById("btnCancelar");
 const formTitulo = document.getElementById("formTitulo");
 const vazioMsg = document.getElementById("vazio");
 
+// ================= ELEMENTOS DE PEDIDOS =================
+const btnNovoPedido = document.getElementById("btnNovoPedido");
+const areaPedidoAtivo = document.getElementById("areaPedidoAtivo");
+const pedidoNumeroSpan = document.getElementById("pedidoNumero");
+const btnPagarPedido = document.getElementById("btnPagarPedido");
+const btnFecharPedido = document.getElementById("btnFecharPedido");
+const selectPrato = document.getElementById("selectPrato");
+const btnAddItem = document.getElementById("btnAddItem");
+const listaItensPedido = document.getElementById("listaItensPedido");
+const pedidoTotalSpan = document.getElementById("pedidoTotal");
+const corpoTabelaPedidos = document.getElementById("corpoTabelaPedidos");
+const vazioPedidos = document.getElementById("vazioPedidos");
+const faturamentoTotalSpan = document.getElementById("faturamentoTotal");
+
 let editando = false;
+let pedidoAtivo = null;
+
+// ================= CRUD DE PRATOS =================
 
 async function carregarPratos() {
     try {
@@ -52,7 +72,7 @@ function renderizarTabela(pratos) {
         tr.innerHTML = `
             <td>${p.id}</td>
             <td>${p.nome}</td>
-           <td>R$ ${Number(p.preco).toFixed(2).replace(".", ",")}</td>
+            <td>R$ ${Number(p.preco).toFixed(2).replace(".", ",")}</td>
             <td>${p.descricao || ""}</td>
             <td class="acoes-td">
                 <button class="btn small edit" data-id="${p.id}" data-nome="${p.nome}" data-preco="${p.preco}" data-descricao="${p.descricao || ''}">Editar</button>
@@ -132,7 +152,131 @@ form.addEventListener("submit", async (e) => {
 
     resetarFormulario();
     carregarPratos();
+    carregarSelectPratos();
 });
 
-// Carrega o cardápio ao abrir a página
+// ================= PEDIDOS =================
+
+async function carregarPedidos() {
+    try {
+        const resp = await fetch(API_PEDIDOS, { cache: "no-store" });
+        const pedidos = await resp.json();
+        renderizarPedidos(pedidos);
+    } catch (e) {
+        console.error("Erro ao carregar pedidos:", e);
+    }
+    carregarFaturamento();
+}
+
+function renderizarPedidos(pedidos) {
+    corpoTabelaPedidos.innerHTML = "";
+
+    if (!pedidos || pedidos.length === 0) {
+        vazioPedidos.classList.remove("hidden");
+        return;
+    }
+    vazioPedidos.classList.add("hidden");
+
+    pedidos.forEach(p => {
+        const itensTexto = (p.itens || []).map(i =>
+            `${i.nome} (R$ ${Number(i.preco).toFixed(2).replace(".", ",")})`
+        ).join("<br>");
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>#${p.numero}</td>
+            <td>${itensTexto || "-"}</td>
+            <td>R$ ${Number(p.total).toFixed(2).replace(".", ",")}</td>
+            <td>${p.pago ? "✅ Pago" : "⏳ Pendente"}</td>
+            <td>
+                ${!p.pago ? `<button class="btn small primary" data-pagar="${p.numero}">Pagar</button>` : ""}
+            </td>
+        `;
+        corpoTabelaPedidos.appendChild(tr);
+    });
+
+    corpoTabelaPedidos.querySelectorAll("[data-pagar]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+            await fetch(`${API_PEDIDOS}/${btn.dataset.pagar}/pagar`, { method: "POST" });
+            carregarPedidos();
+        });
+    });
+}
+
+async function carregarFaturamento() {
+    try {
+        const resp = await fetch(API_FATURAMENTO, { cache: "no-store" });
+        const data = await resp.json();
+        faturamentoTotalSpan.textContent = Number(data.faturamento).toFixed(2).replace(".", ",");
+    } catch (e) {
+        console.error("Erro ao carregar faturamento:", e);
+    }
+}
+
+async function carregarSelectPratos() {
+    try {
+        const resp = await fetch(API, { cache: "no-store" });
+        const pratos = await resp.json();
+        selectPrato.innerHTML = pratos.map(p =>
+            `<option value="${p.id}">${p.nome} - R$ ${Number(p.preco).toFixed(2).replace(".", ",")}</option>`
+        ).join("");
+    } catch (e) {
+        console.error("Erro ao carregar select de pratos:", e);
+    }
+}
+
+btnNovoPedido.addEventListener("click", async () => {
+    const resp = await fetch(API_PEDIDOS, { method: "POST" });
+    const data = await resp.json();
+    pedidoAtivo = { numero: data.numero, itens: [], total: 0, pago: false };
+    pedidoNumeroSpan.textContent = pedidoAtivo.numero;
+    areaPedidoAtivo.classList.remove("hidden");
+    atualizarPedidoAtivo();
+    await carregarSelectPratos();
+    carregarPedidos();
+});
+
+btnFecharPedido.addEventListener("click", () => {
+    pedidoAtivo = null;
+    areaPedidoAtivo.classList.add("hidden");
+});
+
+btnAddItem.addEventListener("click", async () => {
+    if (!pedidoAtivo) return;
+    const pratoId = selectPrato.value;
+    if (!pratoId) return;
+
+    await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}/itens`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pratoId })
+    });
+
+    const resp = await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}`, { cache: "no-store" });
+    pedidoAtivo = await resp.json();
+    atualizarPedidoAtivo();
+    carregarPedidos();
+});
+
+btnPagarPedido.addEventListener("click", async () => {
+    if (!pedidoAtivo) return;
+    await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}/pagar`, { method: "POST" });
+    pedidoAtivo = null;
+    areaPedidoAtivo.classList.add("hidden");
+    carregarPedidos();
+});
+
+function atualizarPedidoAtivo() {
+    listaItensPedido.innerHTML = "";
+    (pedidoAtivo.itens || []).forEach(item => {
+        const li = document.createElement("li");
+        li.innerHTML = `<span>${item.nome}</span><span>R$ ${Number(item.preco).toFixed(2).replace(".", ",")}</span>`;
+        listaItensPedido.appendChild(li);
+    });
+    pedidoTotalSpan.textContent = Number(pedidoAtivo.total).toFixed(2).replace(".", ",");
+}
+
+// ================= INICIALIZAÇÃO =================
 carregarPratos();
+carregarSelectPratos();
+carregarPedidos();

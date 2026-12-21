@@ -12,9 +12,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import model.Prato;
 import java.util.Locale;
+import java.util.Map;
+import model.Pedido;
+import model.Prato;
 
 public class WebView {
     private final RestauranteController controller;
@@ -30,13 +31,15 @@ public class WebView {
         server.createContext("/", this::servirEstatico);
         server.createContext("/api/pratos", this::apiPratos);
         server.createContext("/api/pratos/", this::apiPratoPorId);
+        server.createContext("/api/pedidos", this::apiPedidos);
+        server.createContext("/api/pedidos/", this::apiPedidoPorNumero);
+        server.createContext("/api/faturamento", this::apiFaturamento);
 
         server.setExecutor(null);
         server.start();
         System.out.println("Servidor web rodando em http://localhost:8080");
     }
 
-    // ================= ARQUIVOS ESTÁTICOS (HTML/CSS/JS) =================
     // ================= ARQUIVOS ESTÁTICOS (HTML/CSS/JS) =================
 
     private void servirEstatico(HttpExchange exchange) throws IOException {
@@ -70,7 +73,6 @@ public class WebView {
             responderJson(exchange, 500, "{\"erro\":\"Erro interno\"}");
         }
     }
-  
 
     // ================= API: GET /api/pratos | POST /api/pratos =================
 
@@ -144,24 +146,132 @@ public class WebView {
         }
     }
 
+    // ================= API: /api/pedidos (GET e POST) =================
+
+    private void apiPedidos(HttpExchange exchange) throws IOException {
+        String method = exchange.getRequestMethod();
+
+        if ("GET".equalsIgnoreCase(method)) {
+            List<Pedido> pedidos = controller.getPedidos();
+            StringBuilder json = new StringBuilder("[");
+            for (int i = 0; i < pedidos.size(); i++) {
+                json.append(pedidoParaJson(pedidos.get(i)));
+                if (i < pedidos.size() - 1) json.append(",");
+            }
+            json.append("]");
+            responderJson(exchange, 200, json.toString());
+
+        } else if ("POST".equalsIgnoreCase(method)) {
+            Pedido pedido = controller.criarPedido();
+            responderJson(exchange, 201,
+                String.format(Locale.US, "{\"numero\":%d,\"total\":%.2f}", pedido.getNumero(), 0.0));
+        } else {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+        }
+    }
+
+    // ================= API: /api/pedidos/{numero} e subrotas =================
+
+    private void apiPedidoPorNumero(HttpExchange exchange) throws IOException {
+        String path = exchange.getRequestURI().getPath();
+        String resto = path.substring("/api/pedidos/".length());
+        String[] partes = resto.split("/");
+
+        int numero;
+        try {
+            numero = Integer.parseInt(partes[0]);
+        } catch (NumberFormatException e) {
+            responderJson(exchange, 400, "{\"erro\":\"Número inválido\"}");
+            return;
+        }
+
+        String method = exchange.getRequestMethod();
+
+        // GET /api/pedidos/{numero}
+        if (partes.length == 1 && "GET".equalsIgnoreCase(method)) {
+            Pedido pedido = controller.buscarPedidoPorNumero(numero);
+            if (pedido == null) {
+                responderJson(exchange, 404, "{\"erro\":\"Pedido não encontrado\"}");
+            } else {
+                responderJson(exchange, 200, pedidoParaJson(pedido));
+            }
+
+        // POST /api/pedidos/{numero}/itens
+        } else if (partes.length == 2 && "itens".equals(partes[1]) && "POST".equalsIgnoreCase(method)) {
+            Map<String, String> body = lerJsonSimples(exchange);
+            int pratoId;
+            try {
+                pratoId = Integer.parseInt(body.getOrDefault("pratoId", "0"));
+            } catch (NumberFormatException e) {
+                responderJson(exchange, 400, "{\"erro\":\"pratoId inválido\"}");
+                return;
+            }
+            boolean ok = controller.adicionarItemPedido(numero, pratoId);
+            responderJson(exchange, ok ? 200 : 400, ok ? "{\"ok\":true}" : "{\"erro\":\"Falha ao adicionar item\"}");
+
+        // POST /api/pedidos/{numero}/pagar
+        } else if (partes.length == 2 && "pagar".equals(partes[1]) && "POST".equalsIgnoreCase(method)) {
+            boolean ok = controller.pagarPedido(numero);
+            responderJson(exchange, ok ? 200 : 404, ok ? "{\"ok\":true}" : "{\"erro\":\"Pedido não encontrado\"}");
+
+        } else {
+            responderJson(exchange, 405, "{\"erro\":\"Método ou rota não permitida\"}");
+        }
+    }
+
+    // ================= API: /api/faturamento =================
+
+    private void apiFaturamento(HttpExchange exchange) throws IOException {
+        if ("GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            double total = controller.calcularFaturamento();
+            responderJson(exchange, 200, String.format(Locale.US, "{\"faturamento\":%.2f}", total));
+        } else {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+        }
+    }
+
     // ================= HELPERS =================
 
     private String pratoParaJson(Prato p) {
-    return String.format(
-        Locale.US,
-        "{\"id\":%d,\"nome\":\"%s\",\"preco\":%.2f,\"descricao\":\"%s\"}",
-        p.getId(),
-        escaparJson(p.getNome()),
-        p.getPreco(),
-        escaparJson(p.getDescricao() == null ? "" : p.getDescricao())
-    );
-}
+        return String.format(
+            Locale.US,
+            "{\"id\":%d,\"nome\":\"%s\",\"preco\":%.2f,\"descricao\":\"%s\"}",
+            p.getId(),
+            escaparJson(p.getNome()),
+            p.getPreco(),
+            escaparJson(p.getDescricao() == null ? "" : p.getDescricao())
+        );
+    }
 
-       private String escaparJson(String s) {
+    private String pedidoParaJson(Pedido p) {
+        StringBuilder itens = new StringBuilder("[");
+        List<Prato> listaItens = p.getItens();
+        for (int i = 0; i < listaItens.size(); i++) {
+            Prato prato = listaItens.get(i);
+            itens.append(String.format(Locale.US,
+                "{\"id\":%d,\"nome\":\"%s\",\"preco\":%.2f}",
+                prato.getId(),
+                escaparJson(prato.getNome()),
+                prato.getPreco()
+            ));
+            if (i < listaItens.size() - 1) itens.append(",");
+        }
+        itens.append("]");
+
+        return String.format(Locale.US,
+            "{\"numero\":%d,\"pago\":%s,\"total\":%.2f,\"itens\":%s}",
+            p.getNumero(),
+            p.isPago() ? "true" : "false",
+            p.calcularTotal(),
+            itens.toString()
+        );
+    }
+
+    private String escaparJson(String s) {
         if (s == null) return "";
-        return s.replace("\\", "\\\\")   // primeiro: escapa barras invertidas
-                .replace("\"", "\\\"")   // depois: escapa aspas duplas
-                .replace("\n", "\\n")    // quebras de linha
+        return s.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
                 .replace("\r", "\\r")
                 .replace("\t", "\\t");
     }
@@ -182,7 +292,6 @@ public class WebView {
         if (body.startsWith("{") && body.endsWith("}")) {
             body = body.substring(1, body.length() - 1);
         }
-        // Divide por vírgula fora de aspas (simples, suficiente para objetos planos)
         StringBuilder atual = new StringBuilder();
         boolean emAspas = false;
         for (int i = 0; i < body.length(); i++) {

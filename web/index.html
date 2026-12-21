@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Restaurante - Cardápio</title>
+    <title>Restaurante - Cardápio e Pedidos</title>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
     <div class="container">
         <header>
             <h1>🍽️ Restaurante</h1>
-            <p class="subtitle">Gestão do Cardápio</p>
+            <p class="subtitle">Gestão de Cardápio, Pedidos e Faturamento</p>
         </header>
 
-        <!-- Formulário CRUD -->
+        <!-- Formulário CRUD de Pratos -->
         <section class="card">
             <h2 id="formTitulo">Adicionar Prato</h2>
             <form id="formPrato">
@@ -46,6 +46,61 @@
                 <tbody id="corpoTabela"></tbody>
             </table>
             <p id="vazio" class="vazio hidden">Nenhum prato cadastrado.</p>
+        </section>
+
+        <!-- Pedidos -->
+        <section class="card">
+            <h2>Pedidos</h2>
+            <div class="acoes" style="margin-bottom: 15px;">
+                <button id="btnNovoPedido" class="btn primary">+ Novo Pedido</button>
+            </div>
+
+            <!-- Área do pedido ativo -->
+            <div id="areaPedidoAtivo" class="hidden">
+                <div class="pedido-header">
+                    <strong>Pedido #<span id="pedidoNumero"></span></strong>
+                    <div class="acoes" style="margin-top:0;">
+                        <button id="btnPagarPedido" class="btn primary">Marcar como Pago</button>
+                        <button id="btnFecharPedido" class="btn secondary">Fechar</button>
+                    </div>
+                </div>
+
+                <div class="grid-pedido">
+                    <div>
+                        <h3>Adicionar prato ao pedido</h3>
+                        <select id="selectPrato" class="input-select"></select>
+                        <button id="btnAddItem" class="btn primary">Adicionar</button>
+                    </div>
+                    <div>
+                        <h3>Itens do pedido</h3>
+                        <ul id="listaItensPedido" class="lista-itens"></ul>
+                        <p><strong>Total: R$ <span id="pedidoTotal">0,00</span></strong></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lista de todos os pedidos -->
+            <table>
+                <thead>
+                    <tr>
+                        <th>Pedido</th>
+                        <th>Itens</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="corpoTabelaPedidos"></tbody>
+            </table>
+            <p id="vazioPedidos" class="vazio hidden">Nenhum pedido registrado.</p>
+        </section>
+
+        <!-- Faturamento -->
+        <section class="card">
+            <h2>Faturamento</h2>
+            <p style="font-size: 1.4rem; font-weight: bold; color: #10b981;">
+                Total pago: R$ <span id="faturamentoTotal">0,00</span>
+            </p>
         </section>
     </div>
 

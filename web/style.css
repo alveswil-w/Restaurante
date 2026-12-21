@@ -53,16 +53,17 @@ header h1 {
     gap: 12px;
 }
 
-input {
+input, .input-select {
     padding: 10px 12px;
     border: 1px solid #d1d5db;
     border-radius: 8px;
     font-size: 0.95rem;
     outline: none;
     transition: border 0.2s;
+    background: #fff;
 }
 
-input:focus {
+input:focus, .input-select:focus {
     border-color: #10b981;
 }
 
@@ -159,8 +160,61 @@ tr:hover {
     display: none !important;
 }
 
+/* ================= PEDIDOS ================= */
+
+.pedido-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #f9fafb;
+    padding: 12px 15px;
+    border-radius: 8px;
+    margin-bottom: 15px;
+    border: 1px solid #e5e7eb;
+}
+
+.grid-pedido {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+.grid-pedido h3 {
+    font-size: 1rem;
+    margin-bottom: 10px;
+    color: #374151;
+}
+
+.grid-pedido .input-select {
+    width: 100%;
+    margin-bottom: 10px;
+}
+
+.lista-itens {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 10px 0;
+}
+
+.lista-itens li {
+    padding: 8px 0;
+    border-bottom: 1px solid #e5e7eb;
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.95rem;
+}
+
 @media (max-width: 600px) {
     .grid {
         grid-template-columns: 1fr;
+    }
+    .grid-pedido {
+        grid-template-columns: 1fr;
+    }
+    .pedido-header {
+        flex-direction: column;
+        gap: 10px;
+        align-items: flex-start;
     }
 }
