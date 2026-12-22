@@ -29,6 +29,7 @@ public class WebView {
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
 
         server.createContext("/", this::servirEstatico);
+        server.createContext("/api/pratos/buscar", this::apiBuscarPratos);
         server.createContext("/api/pratos", this::apiPratos);
         server.createContext("/api/pratos/", this::apiPratoPorId);
         server.createContext("/api/pedidos", this::apiPedidos);
@@ -49,7 +50,6 @@ public class WebView {
                 path = "/index.html";
             }
 
-            // Evita path traversal (../)
             Path arquivo = webDir.resolve(path.substring(1)).normalize();
             if (!arquivo.startsWith(webDir) || !Files.exists(arquivo) || Files.isDirectory(arquivo)) {
                 arquivo = webDir.resolve("index.html");
@@ -72,6 +72,30 @@ public class WebView {
             e.printStackTrace();
             responderJson(exchange, 500, "{\"erro\":\"Erro interno\"}");
         }
+    }
+
+    // ================= API: GET /api/pratos/buscar?nome=&min=&max= =================
+
+    private void apiBuscarPratos(HttpExchange exchange) throws IOException {
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+            return;
+        }
+
+        Map<String, String> query = lerQueryString(exchange.getRequestURI().getQuery());
+        String nome = query.get("nome");
+        Double precoMin = parseDoubleOrNull(query.get("min"));
+        Double precoMax = parseDoubleOrNull(query.get("max"));
+
+        List<Prato> pratos = controller.buscarPratos(nome, precoMin, precoMax);
+
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < pratos.size(); i++) {
+            json.append(pratoParaJson(pratos.get(i)));
+            if (i < pratos.size() - 1) json.append(",");
+        }
+        json.append("]");
+        responderJson(exchange, 200, json.toString());
     }
 
     // ================= API: GET /api/pratos | POST /api/pratos =================
@@ -187,7 +211,6 @@ public class WebView {
 
         String method = exchange.getRequestMethod();
 
-        // GET /api/pedidos/{numero}
         if (partes.length == 1 && "GET".equalsIgnoreCase(method)) {
             Pedido pedido = controller.buscarPedidoPorNumero(numero);
             if (pedido == null) {
@@ -196,7 +219,6 @@ public class WebView {
                 responderJson(exchange, 200, pedidoParaJson(pedido));
             }
 
-        // POST /api/pedidos/{numero}/itens
         } else if (partes.length == 2 && "itens".equals(partes[1]) && "POST".equalsIgnoreCase(method)) {
             Map<String, String> body = lerJsonSimples(exchange);
             int pratoId;
@@ -209,7 +231,6 @@ public class WebView {
             boolean ok = controller.adicionarItemPedido(numero, pratoId);
             responderJson(exchange, ok ? 200 : 400, ok ? "{\"ok\":true}" : "{\"erro\":\"Falha ao adicionar item\"}");
 
-        // POST /api/pedidos/{numero}/pagar
         } else if (partes.length == 2 && "pagar".equals(partes[1]) && "POST".equalsIgnoreCase(method)) {
             boolean ok = controller.pagarPedido(numero);
             responderJson(exchange, ok ? 200 : 404, ok ? "{\"ok\":true}" : "{\"erro\":\"Pedido não encontrado\"}");
@@ -285,7 +306,6 @@ public class WebView {
         }
     }
 
-    // Leitor simples de JSON plano {"nome":"...","preco":"...","descricao":"..."}
     private Map<String, String> lerJsonSimples(HttpExchange exchange) throws IOException {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8).trim();
         Map<String, String> map = new HashMap<>();
@@ -323,6 +343,33 @@ public class WebView {
                         .replace("\\\\", "\\");
             }
             map.put(chave, valor);
+        }
+    }
+
+    // Novos helpers para a rota de busca
+    private Map<String, String> lerQueryString(String query) {
+        Map<String, String> map = new HashMap<>();
+        if (query == null || query.isEmpty()) return map;
+        for (String par : query.split("&")) {
+            String[] kv = par.split("=", 2);
+            if (kv.length == 2) {
+                try {
+                    map.put(
+                        java.net.URLDecoder.decode(kv[0], StandardCharsets.UTF_8),
+                        java.net.URLDecoder.decode(kv[1], StandardCharsets.UTF_8)
+                    );
+                } catch (Exception ignored) {}
+            }
+        }
+        return map;
+    }
+
+    private Double parseDoubleOrNull(String s) {
+        if (s == null || s.isBlank()) return null;
+        try {
+            return Double.parseDouble(s.replace(",", "."));
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 }

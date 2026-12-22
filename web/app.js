@@ -14,6 +14,13 @@ const btnCancelar = document.getElementById("btnCancelar");
 const formTitulo = document.getElementById("formTitulo");
 const vazioMsg = document.getElementById("vazio");
 
+// ================= ELEMENTOS DE FILTRO =================
+const filtroNome = document.getElementById("filtroNome");
+const filtroMin = document.getElementById("filtroMin");
+const filtroMax = document.getElementById("filtroMax");
+const btnFiltrar = document.getElementById("btnFiltrar");
+const btnLimparFiltro = document.getElementById("btnLimparFiltro");
+
 // ================= ELEMENTOS DE PEDIDOS =================
 const btnNovoPedido = document.getElementById("btnNovoPedido");
 const areaPedidoAtivo = document.getElementById("areaPedidoAtivo");
@@ -35,18 +42,29 @@ let pedidoAtivo = null;
 
 async function carregarPratos() {
     try {
-        const resp = await fetch(API, { cache: "no-store" });
+        const nome = filtroNome.value.trim();
+        const min = filtroMin.value.trim();
+        const max = filtroMax.value.trim();
+
+        let url = API;
+        const params = new URLSearchParams();
+        if (nome) params.append("nome", nome);
+        if (min) params.append("min", min);
+        if (max) params.append("max", max);
+
+        if (params.toString()) {
+            url = `${API}/buscar?${params.toString()}`;
+        }
+
+        const resp = await fetch(url, { cache: "no-store" });
         if (!resp.ok) throw new Error("Erro na API: " + resp.status);
 
         const texto = await resp.text();
-        console.log("Resposta da API:", texto);
-
         if (!texto || texto.trim() === "") {
             throw new Error("Resposta vazia da API");
         }
 
         const pratos = JSON.parse(texto);
-
         if (!Array.isArray(pratos)) {
             throw new Error("Formato inválido: esperado um array de pratos");
         }
@@ -87,6 +105,7 @@ function renderizarTabela(pratos) {
             if (confirm("Deseja realmente excluir este prato?")) {
                 await fetch(`${API}/${btn.dataset.delete}`, { method: "DELETE" });
                 carregarPratos();
+                carregarSelectPratos();
             }
         });
     });
@@ -153,6 +172,26 @@ form.addEventListener("submit", async (e) => {
     resetarFormulario();
     carregarPratos();
     carregarSelectPratos();
+});
+
+// ================= FILTRO =================
+
+btnFiltrar.addEventListener("click", carregarPratos);
+
+btnLimparFiltro.addEventListener("click", () => {
+    filtroNome.value = "";
+    filtroMin.value = "";
+    filtroMax.value = "";
+    carregarPratos();
+});
+
+[filtroNome, filtroMin, filtroMax].forEach(input => {
+    input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            carregarPratos();
+        }
+    });
 });
 
 // ================= PEDIDOS =================

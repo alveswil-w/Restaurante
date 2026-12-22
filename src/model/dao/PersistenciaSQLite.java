@@ -117,6 +117,47 @@ public class PersistenciaSQLite {
         return cardapio;
     }
 
+    // NOVO MÉTODO: busca/filtro por nome e faixa de preço
+    public static List<Prato> buscarPratos(String nome, Double precoMin, Double precoMax) {
+        List<Prato> pratos = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT id, nome, preco, descricao FROM pratos WHERE 1=1");
+        List<Object> params = new ArrayList<>();
+
+        if (nome != null && !nome.isBlank()) {
+            sql.append(" AND LOWER(nome) LIKE LOWER(?)");
+            params.add("%" + nome.trim() + "%");
+        }
+        if (precoMin != null) {
+            sql.append(" AND preco >= ?");
+            params.add(precoMin);
+        }
+        if (precoMax != null) {
+            sql.append(" AND preco <= ?");
+            params.add(precoMax);
+        }
+        sql.append(" ORDER BY id");
+
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    pratos.add(new Prato(
+                        rs.getInt("id"),
+                        rs.getString("nome"),
+                        rs.getDouble("preco"),
+                        rs.getString("descricao")
+                    ));
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao buscar pratos: " + e.getMessage());
+        }
+        return pratos;
+    }
+
     public static Prato buscarPratoPorId(int id) {
         String sql = "SELECT id, nome, preco, descricao FROM pratos WHERE id = ?";
         try (Connection conn = DriverManager.getConnection(URL);
@@ -212,7 +253,6 @@ public class PersistenciaSQLite {
         }
     }
 
-    // NOVO MÉTODO ADICIONADO
     public static boolean atualizarStatusPagamento(int numeroPedido, boolean pago) {
         String sql = "UPDATE pedidos SET pago = ? WHERE numero = ?";
         try (Connection conn = DriverManager.getConnection(URL);

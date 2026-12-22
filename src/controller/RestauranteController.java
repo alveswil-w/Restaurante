@@ -34,6 +34,11 @@ public class RestauranteController {
         return PersistenciaSQLite.listarCardapio();
     }
 
+    // NOVO MÉTODO ADICIONADO: busca/filtro
+    public List<Prato> buscarPratos(String nome, Double precoMin, Double precoMax) {
+        return PersistenciaSQLite.buscarPratos(nome, precoMin, precoMax);
+    }
+
     public int getTamanhoMenu() {
         return restaurante.getTamanhoMenu();
     }
@@ -130,4 +135,3 @@ public class RestauranteController {
         }
     }
 }
-

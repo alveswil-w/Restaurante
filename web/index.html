@@ -30,9 +30,19 @@
             </form>
         </section>
 
-        <!-- Cardápio -->
+        <!-- Cardápio com filtros -->
         <section class="card">
             <h2>Cardápio</h2>
+
+            <!-- Filtros de busca -->
+            <div class="filtros">
+                <input type="text" id="filtroNome" placeholder="Buscar por nome...">
+                <input type="number" id="filtroMin" step="0.01" min="0" placeholder="Preço mín.">
+                <input type="number" id="filtroMax" step="0.01" min="0" placeholder="Preço máx.">
+                <button type="button" id="btnFiltrar" class="btn primary">Filtrar</button>
+                <button type="button" id="btnLimparFiltro" class="btn secondary">Limpar</button>
+            </div>
+
             <table id="tabelaPratos">
                 <thead>
                     <tr>
@@ -45,7 +55,7 @@
                 </thead>
                 <tbody id="corpoTabela"></tbody>
             </table>
-            <p id="vazio" class="vazio hidden">Nenhum prato cadastrado.</p>
+            <p id="vazio" class="vazio hidden">Nenhum prato encontrado.</p>
         </section>
 
         <!-- Pedidos -->
@@ -55,7 +65,6 @@
                 <button id="btnNovoPedido" class="btn primary">+ Novo Pedido</button>
             </div>
 
-            <!-- Área do pedido ativo -->
             <div id="areaPedidoAtivo" class="hidden">
                 <div class="pedido-header">
                     <strong>Pedido #<span id="pedidoNumero"></span></strong>
@@ -79,7 +88,6 @@
                 </div>
             </div>
 
-            <!-- Lista de todos os pedidos -->
             <table>
                 <thead>
                     <tr>
