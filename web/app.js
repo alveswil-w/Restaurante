@@ -72,7 +72,7 @@ async function carregarPratos() {
         renderizarTabela(pratos);
     } catch (e) {
         console.error("Erro ao carregar cardápio:", e);
-        corpoTabela.innerHTML = `<tr><td colspan="5">Erro ao carregar cardápio: ${e.message}</td></tr>`;
+        corpoTabela.innerHTML = `<tr><td colspan="5" class="text-danger">Erro ao carregar cardápio: ${e.message}</td></tr>`;
     }
 }
 
@@ -88,13 +88,16 @@ function renderizarTabela(pratos) {
     pratos.forEach(p => {
         const tr = document.createElement("tr");
         tr.innerHTML = `
-            <td>${p.id}</td>
-            <td>${p.nome}</td>
+            <td class="text-muted small">#${p.id}</td>
+            <td class="fw-semibold">${p.nome}</td>
             <td>R$ ${Number(p.preco).toFixed(2).replace(".", ",")}</td>
-            <td>${p.descricao || ""}</td>
+            <td class="text-muted small">${p.descricao || ""}</td>
             <td class="acoes-td">
-                <button class="btn small edit" data-id="${p.id}" data-nome="${p.nome}" data-preco="${p.preco}" data-descricao="${p.descricao || ''}">Editar</button>
-                <button class="btn small danger" data-delete="${p.id}">Excluir</button>
+                <button class="btn btn-outline-dark btn-sm rounded-0 text-uppercase tracking-wide edit"
+                    data-id="${p.id}" data-nome="${p.nome}" data-preco="${p.preco}"
+                    data-descricao="${p.descricao || ''}">Editar</button>
+                <button class="btn btn-dark btn-sm rounded-0 text-uppercase tracking-wide"
+                    data-delete="${p.id}">Excluir</button>
             </td>
         `;
         corpoTabela.appendChild(tr);
@@ -110,7 +113,7 @@ function renderizarTabela(pratos) {
         });
     });
 
-    corpoTabela.querySelectorAll(".btn.edit").forEach(btn => {
+    corpoTabela.querySelectorAll(".edit").forEach(btn => {
         btn.addEventListener("click", () => {
             preencherFormulario({
                 id: btn.dataset.id,
@@ -218,17 +221,17 @@ function renderizarPedidos(pedidos) {
 
     pedidos.forEach(p => {
         const itensTexto = (p.itens || []).map(i =>
-            `${i.nome} (R$ ${Number(i.preco).toFixed(2).replace(".", ",")})`
-        ).join("<br>");
+            `<div class="small text-muted">${i.nome} <span class="text-dark">R$ ${Number(i.preco).toFixed(2).replace(".", ",")}</span></div>`
+        ).join("");
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
-            <td>#${p.numero}</td>
+            <td class="fw-semibold">#${p.numero}</td>
             <td>${itensTexto || "-"}</td>
             <td>R$ ${Number(p.total).toFixed(2).replace(".", ",")}</td>
-            <td>${p.pago ? "✅ Pago" : "⏳ Pendente"}</td>
-            <td>
-                ${!p.pago ? `<button class="btn small primary" data-pagar="${p.numero}">Pagar</button>` : ""}
+            <td>${p.pago ? '<span class="badge bg-dark rounded-0 text-uppercase tracking-wide">Pago</span>' : '<span class="badge bg-light text-dark border rounded-0 text-uppercase tracking-wide">Pendente</span>'}</td>
+            <td class="text-end">
+                ${!p.pago ? `<button class="btn btn-dark btn-sm rounded-0 text-uppercase tracking-wide" data-pagar="${p.numero}">Pagar</button>` : ""}
             </td>
         `;
         corpoTabelaPedidos.appendChild(tr);
@@ -257,7 +260,7 @@ async function carregarSelectPratos() {
         const resp = await fetch(API, { cache: "no-store" });
         const pratos = await resp.json();
         selectPrato.innerHTML = pratos.map(p =>
-            `<option value="${p.id}">${p.nome} - R$ ${Number(p.preco).toFixed(2).replace(".", ",")}</option>`
+            `<option value="${p.id}">${p.nome} — R$ ${Number(p.preco).toFixed(2).replace(".", ",")}</option>`
         ).join("");
     } catch (e) {
         console.error("Erro ao carregar select de pratos:", e);
@@ -309,7 +312,7 @@ function atualizarPedidoAtivo() {
     listaItensPedido.innerHTML = "";
     (pedidoAtivo.itens || []).forEach(item => {
         const li = document.createElement("li");
-        li.innerHTML = `<span>${item.nome}</span><span>R$ ${Number(item.preco).toFixed(2).replace(".", ",")}</span>`;
+        li.innerHTML = `<span>${item.nome}</span><span class="fw-semibold">R$ ${Number(item.preco).toFixed(2).replace(".", ",")}</span>`;
         listaItensPedido.appendChild(li);
     });
     pedidoTotalSpan.textContent = Number(pedidoAtivo.total).toFixed(2).replace(".", ",");
