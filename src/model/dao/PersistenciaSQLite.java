@@ -117,7 +117,6 @@ public class PersistenciaSQLite {
         return cardapio;
     }
 
-    // NOVO MÉTODO: busca/filtro por nome e faixa de preço
     public static List<Prato> buscarPratos(String nome, Double precoMin, Double precoMax) {
         List<Prato> pratos = new ArrayList<>();
         StringBuilder sql = new StringBuilder("SELECT id, nome, preco, descricao FROM pratos WHERE 1=1");
@@ -159,6 +158,7 @@ public class PersistenciaSQLite {
     }
 
     public static Prato buscarPratoPorId(int id) {
+        if (id <= 0) return null;
         String sql = "SELECT id, nome, preco, descricao FROM pratos WHERE id = ?";
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -180,6 +180,10 @@ public class PersistenciaSQLite {
     }
 
     public static boolean inserirPrato(Prato prato) {
+        if (prato == null) {
+            System.err.println("Erro: prato nulo.");
+            return false;
+        }
         String sql = "INSERT INTO pratos (nome, preco, descricao) VALUES (?, ?, ?)";
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -194,6 +198,10 @@ public class PersistenciaSQLite {
     }
 
     public static boolean atualizarPrato(Prato prato) {
+        if (prato == null || prato.getId() <= 0) {
+            System.err.println("Erro: prato inválido para atualização.");
+            return false;
+        }
         String sql = "UPDATE pratos SET nome = ?, preco = ?, descricao = ? WHERE id = ?";
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -209,6 +217,10 @@ public class PersistenciaSQLite {
     }
 
     public static boolean deletarPrato(int id) {
+        if (id <= 0) {
+            System.err.println("Erro: ID inválido para exclusão.");
+            return false;
+        }
         String sql = "DELETE FROM pratos WHERE id = ?";
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -223,6 +235,10 @@ public class PersistenciaSQLite {
     // ================= PEDIDOS =================
 
     public static void salvarPedido(Pedido pedido) {
+        if (pedido == null) {
+            System.err.println("Erro: pedido nulo.");
+            return;
+        }
         String sqlPedido = "INSERT OR REPLACE INTO pedidos (numero, pago) VALUES (?, ?)";
         String sqlLimparItens = "DELETE FROM itens_pedido WHERE pedido_numero = ?";
         String sqlItem = "INSERT INTO itens_pedido (pedido_numero, nome_prato, preco) VALUES (?, ?, ?)";
@@ -254,6 +270,7 @@ public class PersistenciaSQLite {
     }
 
     public static boolean atualizarStatusPagamento(int numeroPedido, boolean pago) {
+        if (numeroPedido <= 0) return false;
         String sql = "UPDATE pedidos SET pago = ? WHERE numero = ?";
         try (Connection conn = DriverManager.getConnection(URL);
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -289,7 +306,8 @@ public class PersistenciaSQLite {
                 }
                 String nomePrato = rs.getString("nome_prato");
                 if (nomePrato != null) {
-                    pedidoAtual.adicionarItem(new Prato(nomePrato, rs.getDouble("preco"), ""));
+                    // Usa descrição padrão para não violar a validação do Prato
+                    pedidoAtual.adicionarItem(new Prato(nomePrato, rs.getDouble("preco"), "Item do pedido"));
                 }
             }
         } catch (SQLException e) {

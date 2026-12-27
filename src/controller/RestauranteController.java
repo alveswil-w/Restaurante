@@ -34,7 +34,6 @@ public class RestauranteController {
         return PersistenciaSQLite.listarCardapio();
     }
 
-    // NOVO MÉTODO ADICIONADO: busca/filtro
     public List<Prato> buscarPratos(String nome, Double precoMin, Double precoMax) {
         return PersistenciaSQLite.buscarPratos(nome, precoMin, precoMax);
     }
@@ -48,22 +47,41 @@ public class RestauranteController {
     }
 
     public Prato buscarPratoPorId(int id) {
+        if (id <= 0) return null;
         return PersistenciaSQLite.buscarPratoPorId(id);
     }
 
     public boolean inserirPrato(String nome, double preco, String descricao) {
-        boolean ok = PersistenciaSQLite.inserirPrato(new Prato(nome, preco, descricao));
-        atualizarMenuDoBanco();
-        return ok;
+        try {
+            boolean ok = PersistenciaSQLite.inserirPrato(new Prato(nome, preco, descricao));
+            atualizarMenuDoBanco();
+            return ok;
+        } catch (IllegalArgumentException e) {
+            System.err.println("Validação falhou ao inserir prato: " + e.getMessage());
+            return false;
+        }
     }
 
     public boolean atualizarPrato(int id, String nome, double preco, String descricao) {
-        boolean ok = PersistenciaSQLite.atualizarPrato(new Prato(id, nome, preco, descricao));
-        atualizarMenuDoBanco();
-        return ok;
+        try {
+            if (id <= 0) {
+                System.err.println("Validação falhou: ID inválido para atualização.");
+                return false;
+            }
+            boolean ok = PersistenciaSQLite.atualizarPrato(new Prato(id, nome, preco, descricao));
+            atualizarMenuDoBanco();
+            return ok;
+        } catch (IllegalArgumentException e) {
+            System.err.println("Validação falhou ao atualizar prato: " + e.getMessage());
+            return false;
+        }
     }
 
     public boolean deletarPrato(int id) {
+        if (id <= 0) {
+            System.err.println("Validação falhou: ID inválido para exclusão.");
+            return false;
+        }
         boolean ok = PersistenciaSQLite.deletarPrato(id);
         atualizarMenuDoBanco();
         return ok;
@@ -82,6 +100,7 @@ public class RestauranteController {
     }
 
     public Pedido buscarPedidoPorNumero(int numero) {
+        if (numero <= 0) return null;
         return restaurante.getPedidos().stream()
                 .filter(p -> p.getNumero() == numero)
                 .findFirst()
@@ -89,6 +108,10 @@ public class RestauranteController {
     }
 
     public boolean adicionarItemPedido(int numeroPedido, int idPrato) {
+        if (numeroPedido <= 0 || idPrato <= 0) {
+            System.err.println("Validação falhou: número do pedido ou ID do prato inválido.");
+            return false;
+        }
         Pedido pedido = buscarPedidoPorNumero(numeroPedido);
         Prato prato = PersistenciaSQLite.buscarPratoPorId(idPrato);
         if (pedido != null && prato != null) {
@@ -100,6 +123,7 @@ public class RestauranteController {
     }
 
     public void adicionarItem(Pedido pedido, int indexPrato) {
+        if (pedido == null) return;
         Prato prato = restaurante.getPrato(indexPrato);
         if (prato != null) {
             pedido.adicionarItem(prato);
@@ -107,6 +131,7 @@ public class RestauranteController {
     }
 
     public boolean pagarPedido(int numeroPedido) {
+        if (numeroPedido <= 0) return false;
         Pedido pedido = buscarPedidoPorNumero(numeroPedido);
         if (pedido != null) {
             pedido.pagar();
@@ -118,6 +143,7 @@ public class RestauranteController {
     }
 
     public void finalizarPedido(Pedido pedido) {
+        if (pedido == null) return;
         PersistenciaSQLite.salvarPedido(pedido);
     }
 

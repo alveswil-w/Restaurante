@@ -41,7 +41,7 @@ public class WebView {
         System.out.println("Servidor web rodando em http://localhost:8080");
     }
 
-    // ================= ARQUIVOS ESTÁTICOS (HTML/CSS/JS) =================
+    // ================= ARQUIVOS ESTÁTICOS =================
 
     private void servirEstatico(HttpExchange exchange) throws IOException {
         try {
@@ -74,7 +74,7 @@ public class WebView {
         }
     }
 
-    // ================= API: GET /api/pratos/buscar?nome=&min=&max= =================
+    // ================= API: GET /api/pratos/buscar =================
 
     private void apiBuscarPratos(HttpExchange exchange) throws IOException {
         if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
@@ -87,6 +87,11 @@ public class WebView {
         Double precoMin = parseDoubleOrNull(query.get("min"));
         Double precoMax = parseDoubleOrNull(query.get("max"));
 
+        if (precoMin != null && precoMax != null && precoMin > precoMax) {
+            responderJson(exchange, 400, "{\"erro\":\"Preço mínimo não pode ser maior que o máximo\"}");
+            return;
+        }
+
         List<Prato> pratos = controller.buscarPratos(nome, precoMin, precoMax);
 
         StringBuilder json = new StringBuilder("[");
@@ -98,7 +103,7 @@ public class WebView {
         responderJson(exchange, 200, json.toString());
     }
 
-    // ================= API: GET /api/pratos | POST /api/pratos =================
+    // ================= API: /api/pratos =================
 
     private void apiPratos(HttpExchange exchange) throws IOException {
         String method = exchange.getRequestMethod();
@@ -107,8 +112,7 @@ public class WebView {
             List<Prato> pratos = controller.listarPratos();
             StringBuilder json = new StringBuilder("[");
             for (int i = 0; i < pratos.size(); i++) {
-                Prato p = pratos.get(i);
-                json.append(pratoParaJson(p));
+                json.append(pratoParaJson(pratos.get(i)));
                 if (i < pratos.size() - 1) json.append(",");
             }
             json.append("]");
@@ -116,26 +120,42 @@ public class WebView {
 
         } else if ("POST".equalsIgnoreCase(method)) {
             Map<String, String> body = lerJsonSimples(exchange);
-            String nome = body.getOrDefault("nome", "");
-            double preco = 0;
+            String nome = body.getOrDefault("nome", "").trim();
+            String descricao = body.getOrDefault("descricao", "").trim();
+
+            double preco;
             try {
-                preco = Double.parseDouble(body.getOrDefault("preco", "0").replace(",", "."));
-            } catch (NumberFormatException ignored) {}
-            String descricao = body.getOrDefault("descricao", "");
+                preco = Double.parseDouble(body.getOrDefault("preco", "").replace(",", "."));
+            } catch (NumberFormatException e) {
+                responderJson(exchange, 400, "{\"erro\":\"Preço inválido\"}");
+                return;
+            }
 
             if (nome.isBlank()) {
                 responderJson(exchange, 400, "{\"erro\":\"Nome obrigatório\"}");
                 return;
             }
+            if (preco < 0) {
+                responderJson(exchange, 400, "{\"erro\":\"Preço não pode ser negativo\"}");
+                return;
+            }
+            if (descricao.isBlank()) {
+                responderJson(exchange, 400, "{\"erro\":\"Descrição obrigatória\"}");
+                return;
+            }
 
-            controller.inserirPrato(nome, preco, descricao);
-            responderJson(exchange, 201, "{\"ok\":true}");
+            boolean ok = controller.inserirPrato(nome, preco, descricao);
+            if (ok) {
+                responderJson(exchange, 201, "{\"ok\":true}");
+            } else {
+                responderJson(exchange, 400, "{\"erro\":\"Não foi possível inserir o prato. Verifique os dados.\"}");
+            }
         } else {
             responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
         }
     }
 
-    // ================= API: /api/pratos/{id} (PUT / DELETE) =================
+    // ================= API: /api/pratos/{id} =================
 
     private void apiPratoPorId(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
@@ -148,6 +168,11 @@ public class WebView {
             return;
         }
 
+        if (id <= 0) {
+            responderJson(exchange, 400, "{\"erro\":\"ID inválido\"}");
+            return;
+        }
+
         String method = exchange.getRequestMethod();
 
         if ("DELETE".equalsIgnoreCase(method)) {
@@ -156,12 +181,29 @@ public class WebView {
 
         } else if ("PUT".equalsIgnoreCase(method)) {
             Map<String, String> body = lerJsonSimples(exchange);
-            String nome = body.getOrDefault("nome", "");
-            double preco = 0;
+            String nome = body.getOrDefault("nome", "").trim();
+            String descricao = body.getOrDefault("descricao", "").trim();
+
+            double preco;
             try {
-                preco = Double.parseDouble(body.getOrDefault("preco", "0").replace(",", "."));
-            } catch (NumberFormatException ignored) {}
-            String descricao = body.getOrDefault("descricao", "");
+                preco = Double.parseDouble(body.getOrDefault("preco", "").replace(",", "."));
+            } catch (NumberFormatException e) {
+                responderJson(exchange, 400, "{\"erro\":\"Preço inválido\"}");
+                return;
+            }
+
+            if (nome.isBlank()) {
+                responderJson(exchange, 400, "{\"erro\":\"Nome obrigatório\"}");
+                return;
+            }
+            if (preco < 0) {
+                responderJson(exchange, 400, "{\"erro\":\"Preço não pode ser negativo\"}");
+                return;
+            }
+            if (descricao.isBlank()) {
+                responderJson(exchange, 400, "{\"erro\":\"Descrição obrigatória\"}");
+                return;
+            }
 
             boolean ok = controller.atualizarPrato(id, nome, preco, descricao);
             responderJson(exchange, ok ? 200 : 404, ok ? "{\"ok\":true}" : "{\"erro\":\"Não encontrado\"}");
@@ -170,7 +212,7 @@ public class WebView {
         }
     }
 
-    // ================= API: /api/pedidos (GET e POST) =================
+    // ================= API: /api/pedidos =================
 
     private void apiPedidos(HttpExchange exchange) throws IOException {
         String method = exchange.getRequestMethod();
@@ -194,7 +236,7 @@ public class WebView {
         }
     }
 
-    // ================= API: /api/pedidos/{numero} e subrotas =================
+    // ================= API: /api/pedidos/{numero} =================
 
     private void apiPedidoPorNumero(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
@@ -205,6 +247,11 @@ public class WebView {
         try {
             numero = Integer.parseInt(partes[0]);
         } catch (NumberFormatException e) {
+            responderJson(exchange, 400, "{\"erro\":\"Número inválido\"}");
+            return;
+        }
+
+        if (numero <= 0) {
             responderJson(exchange, 400, "{\"erro\":\"Número inválido\"}");
             return;
         }
@@ -228,8 +275,12 @@ public class WebView {
                 responderJson(exchange, 400, "{\"erro\":\"pratoId inválido\"}");
                 return;
             }
+            if (pratoId <= 0) {
+                responderJson(exchange, 400, "{\"erro\":\"pratoId inválido\"}");
+                return;
+            }
             boolean ok = controller.adicionarItemPedido(numero, pratoId);
-            responderJson(exchange, ok ? 200 : 400, ok ? "{\"ok\":true}" : "{\"erro\":\"Falha ao adicionar item\"}");
+            responderJson(exchange, ok ? 200 : 400, ok ? "{\"ok\":true}" : "{\"erro\":\"Falha ao adicionar item. Verifique se o prato existe.\"}");
 
         } else if (partes.length == 2 && "pagar".equals(partes[1]) && "POST".equalsIgnoreCase(method)) {
             boolean ok = controller.pagarPedido(numero);
@@ -346,7 +397,6 @@ public class WebView {
         }
     }
 
-    // Novos helpers para a rota de busca
     private Map<String, String> lerQueryString(String query) {
         Map<String, String> map = new HashMap<>();
         if (query == null || query.isEmpty()) return map;

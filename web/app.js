@@ -38,6 +38,16 @@ const faturamentoTotalSpan = document.getElementById("faturamentoTotal");
 let editando = false;
 let pedidoAtivo = null;
 
+// Helper para ler erro do backend
+async function extrairErro(resp, padrao) {
+    try {
+        const data = await resp.json();
+        return data.erro || padrao;
+    } catch {
+        return padrao;
+    }
+}
+
 // ================= CRUD DE PRATOS =================
 
 async function carregarPratos() {
@@ -45,6 +55,11 @@ async function carregarPratos() {
         const nome = filtroNome.value.trim();
         const min = filtroMin.value.trim();
         const max = filtroMax.value.trim();
+
+        if (min && max && Number(min.replace(",", ".")) > Number(max.replace(",", "."))) {
+            alert("O preço mínimo não pode ser maior que o máximo.");
+            return;
+        }
 
         let url = API;
         const params = new URLSearchParams();
@@ -57,7 +72,10 @@ async function carregarPratos() {
         }
 
         const resp = await fetch(url, { cache: "no-store" });
-        if (!resp.ok) throw new Error("Erro na API: " + resp.status);
+        if (!resp.ok) {
+            const msg = await extrairErro(resp, "Erro na API: " + resp.status);
+            throw new Error(msg);
+        }
 
         const texto = await resp.text();
         if (!texto || texto.trim() === "") {
@@ -106,7 +124,12 @@ function renderizarTabela(pratos) {
     corpoTabela.querySelectorAll("[data-delete]").forEach(btn => {
         btn.addEventListener("click", async () => {
             if (confirm("Deseja realmente excluir este prato?")) {
-                await fetch(`${API}/${btn.dataset.delete}`, { method: "DELETE" });
+                const resp = await fetch(`${API}/${btn.dataset.delete}`, { method: "DELETE" });
+                if (!resp.ok) {
+                    const msg = await extrairErro(resp, "Não foi possível excluir.");
+                    alert("Erro: " + msg);
+                    return;
+                }
                 carregarPratos();
                 carregarSelectPratos();
             }
@@ -158,18 +181,47 @@ form.addEventListener("submit", async (e) => {
         descricao: descricaoInput.value.trim()
     };
 
+    // Validações no cliente (UX)
+    if (!payload.nome) {
+        alert("Informe o nome do prato.");
+        return;
+    }
+    if (payload.nome.length > 100) {
+        alert("O nome do prato não pode exceder 100 caracteres.");
+        return;
+    }
+    if (payload.preco === "" || Number(payload.preco) < 0 || isNaN(Number(payload.preco))) {
+        alert("Informe um preço válido (não negativo).");
+        return;
+    }
+    if (!payload.descricao) {
+        alert("Informe a descrição.");
+        return;
+    }
+    if (payload.descricao.length > 255) {
+        alert("A descrição não pode exceder 255 caracteres.");
+        return;
+    }
+
+    let resp;
     if (editando) {
-        await fetch(`${API}/${pratoIdInput.value}`, {
+        resp = await fetch(`${API}/${pratoIdInput.value}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
         });
     } else {
-        await fetch(API, {
+        resp = await fetch(API, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
         });
+    }
+
+    if (!resp.ok) {
+        const msg = await extrairErro(resp, "Não foi possível salvar o prato.");
+        alert("Erro: " + msg);
+        return;
     }
 
     resetarFormulario();
@@ -202,6 +254,7 @@ btnLimparFiltro.addEventListener("click", () => {
 async function carregarPedidos() {
     try {
         const resp = await fetch(API_PEDIDOS, { cache: "no-store" });
+        if (!resp.ok) throw new Error("Erro na API: " + resp.status);
         const pedidos = await resp.json();
         renderizarPedidos(pedidos);
     } catch (e) {
@@ -239,7 +292,12 @@ function renderizarPedidos(pedidos) {
 
     corpoTabelaPedidos.querySelectorAll("[data-pagar]").forEach(btn => {
         btn.addEventListener("click", async () => {
-            await fetch(`${API_PEDIDOS}/${btn.dataset.pagar}/pagar`, { method: "POST" });
+            const resp = await fetch(`${API_PEDIDOS}/${btn.dataset.pagar}/pagar`, { method: "POST" });
+            if (!resp.ok) {
+                const msg = await extrairErro(resp, "Não foi possível pagar o pedido.");
+                alert("Erro: " + msg);
+                return;
+            }
             carregarPedidos();
         });
     });
@@ -269,6 +327,11 @@ async function carregarSelectPratos() {
 
 btnNovoPedido.addEventListener("click", async () => {
     const resp = await fetch(API_PEDIDOS, { method: "POST" });
+    if (!resp.ok) {
+        const msg = await extrairErro(resp, "Não foi possível criar o pedido.");
+        alert("Erro: " + msg);
+        return;
+    }
     const data = await resp.json();
     pedidoAtivo = { numero: data.numero, itens: [], total: 0, pago: false };
     pedidoNumeroSpan.textContent = pedidoAtivo.numero;
@@ -288,11 +351,17 @@ btnAddItem.addEventListener("click", async () => {
     const pratoId = selectPrato.value;
     if (!pratoId) return;
 
-    await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}/itens`, {
+    const respAdd = await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}/itens`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pratoId })
     });
+
+    if (!respAdd.ok) {
+        const msg = await extrairErro(respAdd, "Falha ao adicionar item.");
+        alert("Erro: " + msg);
+        return;
+    }
 
     const resp = await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}`, { cache: "no-store" });
     pedidoAtivo = await resp.json();
@@ -302,7 +371,12 @@ btnAddItem.addEventListener("click", async () => {
 
 btnPagarPedido.addEventListener("click", async () => {
     if (!pedidoAtivo) return;
-    await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}/pagar`, { method: "POST" });
+    const resp = await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}/pagar`, { method: "POST" });
+    if (!resp.ok) {
+        const msg = await extrairErro(resp, "Não foi possível pagar o pedido.");
+        alert("Erro: " + msg);
+        return;
+    }
     pedidoAtivo = null;
     areaPedidoAtivo.classList.add("hidden");
     carregarPedidos();
