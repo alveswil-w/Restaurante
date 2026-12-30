@@ -23,6 +23,17 @@ public class RestauranteController {
         restaurante.setMenu(PersistenciaSQLite.listarPratos());
     }
 
+    // ================= AUTENTICAÇÃO =================
+
+    public boolean autenticar(String username, String senha) {
+        if (username == null || username.isBlank() || senha == null || senha.isBlank()) {
+            return false;
+        }
+        String hashSalvo = PersistenciaSQLite.buscarHashPorUsername(username);
+        if (hashSalvo == null) return false;
+        return PersistenciaSQLite.verificarPassword(senha, hashSalvo);
+    }
+
     // ================= CRUD DE PRATOS =================
 
     public List<Prato> listarPratos() {
@@ -161,4 +172,3 @@ public class RestauranteController {
         }
     }
 }
-//In Site

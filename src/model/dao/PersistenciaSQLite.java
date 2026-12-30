@@ -6,6 +6,13 @@ import java.util.List;
 import model.Pedido;
 import model.Prato;
 
+// Imports para hash de senha (PBKDF2)
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.security.SecureRandom;
+import java.security.MessageDigest;
+import java.util.Base64;
+
 public class PersistenciaSQLite {
     private static final String URL = "jdbc:sqlite:restaurante.db";
 
@@ -36,12 +43,22 @@ public class PersistenciaSQLite {
             );
             """;
 
+        String sqlUsuarios = """
+            CREATE TABLE IF NOT EXISTS usuarios (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL
+            );
+            """;
+
         try (Connection conn = DriverManager.getConnection(URL);
              Statement stmt = conn.createStatement()) {
             stmt.execute(sqlPratos);
             stmt.execute(sqlPedidos);
             stmt.execute(sqlItens);
+            stmt.execute(sqlUsuarios);
             inserirPratosIniciaisSeVazio(conn);
+            inserirUsuarioAdminSeVazio(conn);
         } catch (SQLException e) {
             System.err.println("Erro ao inicializar banco: " + e.getMessage());
         }
@@ -67,6 +84,22 @@ public class PersistenciaSQLite {
                         ps.addBatch();
                     }
                     ps.executeBatch();
+                }
+            }
+        }
+    }
+
+    // Cria o usuário admin padrão (admin / admin123) se não houver nenhum usuário
+    private static void inserirUsuarioAdminSeVazio(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM usuarios")) {
+            if (rs.next() && rs.getInt(1) == 0) {
+                String sql = "INSERT INTO usuarios (username, password_hash) VALUES (?, ?)";
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setString(1, "admin");
+                    ps.setString(2, hashPassword("admin123"));
+                    ps.executeUpdate();
+                    System.out.println("Usuário padrão criado: admin / admin123");
                 }
             }
         }
@@ -306,7 +339,6 @@ public class PersistenciaSQLite {
                 }
                 String nomePrato = rs.getString("nome_prato");
                 if (nomePrato != null) {
-                    // Usa descrição padrão para não violar a validação do Prato
                     pedidoAtual.adicionarItem(new Prato(nomePrato, rs.getDouble("preco"), "Item do pedido"));
                 }
             }
@@ -315,5 +347,66 @@ public class PersistenciaSQLite {
         }
         return pedidos;
     }
+
+    // ================= USUÁRIOS / AUTENTICAÇÃO =================
+
+    public static String hashPassword(String senha) {
+        try {
+            byte[] salt = new byte[16];
+            new SecureRandom().nextBytes(salt);
+            PBEKeySpec spec = new PBEKeySpec(senha.toCharArray(), salt, 120000, 256);
+            byte[] hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                    .generateSecret(spec).getEncoded();
+            return Base64.getEncoder().encodeToString(salt) + ":" + Base64.getEncoder().encodeToString(hash);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public static boolean verificarPassword(String senha, String hashSalvo) {
+        try {
+            String[] partes = hashSalvo.split(":");
+            byte[] salt = Base64.getDecoder().decode(partes[0]);
+            byte[] hashEsperado = Base64.getDecoder().decode(partes[1]);
+
+            PBEKeySpec spec = new PBEKeySpec(senha.toCharArray(), salt, 120000, 256);
+            byte[] hashCalculado = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                    .generateSecret(spec).getEncoded();
+
+            return MessageDigest.isEqual(hashEsperado, hashCalculado);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean inserirUsuario(String username, String passwordHash) {
+        if (username == null || username.isBlank() || passwordHash == null) return false;
+        String sql = "INSERT INTO usuarios (username, password_hash) VALUES (?, ?)";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, username.trim());
+            ps.setString(2, passwordHash);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("Erro ao inserir usuário: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static String buscarHashPorUsername(String username) {
+        if (username == null || username.isBlank()) return null;
+        String sql = "SELECT password_hash FROM usuarios WHERE username = ?";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, username.trim());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getString("password_hash");
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao buscar usuário: " + e.getMessage());
+        }
+        return null;
+    }
 }
-// In Site

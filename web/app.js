@@ -1,6 +1,18 @@
 const API = "/api/pratos";
 const API_PEDIDOS = "/api/pedidos";
 const API_FATURAMENTO = "/api/faturamento";
+const API_LOGIN = "/api/login";
+const API_EXPORTAR_CSV = "/api/exportar/pratos";
+
+// ================= ELEMENTOS DE LOGIN =================
+const telaLogin = document.getElementById("telaLogin");
+const appPrincipal = document.getElementById("appPrincipal");
+const formLogin = document.getElementById("formLogin");
+const loginUsername = document.getElementById("loginUsername");
+const loginPassword = document.getElementById("loginPassword");
+const loginErro = document.getElementById("loginErro");
+const btnLogout = document.getElementById("btnLogout");
+const usuarioLogadoSpan = document.getElementById("usuarioLogado");
 
 // ================= ELEMENTOS DE PRATOS =================
 const corpoTabela = document.getElementById("corpoTabela");
@@ -20,6 +32,7 @@ const filtroMin = document.getElementById("filtroMin");
 const filtroMax = document.getElementById("filtroMax");
 const btnFiltrar = document.getElementById("btnFiltrar");
 const btnLimparFiltro = document.getElementById("btnLimparFiltro");
+const btnExportarCsv = document.getElementById("btnExportarCsv");
 
 // ================= ELEMENTOS DE PEDIDOS =================
 const btnNovoPedido = document.getElementById("btnNovoPedido");
@@ -38,7 +51,57 @@ const faturamentoTotalSpan = document.getElementById("faturamentoTotal");
 let editando = false;
 let pedidoAtivo = null;
 
-// Helper para ler erro do backend
+// ================= AUTENTICAÇÃO / TOKEN =================
+
+function getToken() {
+    return localStorage.getItem("token");
+}
+
+function setSessao(token, username) {
+    localStorage.setItem("token", token);
+    localStorage.setItem("username", username);
+}
+
+function limparSessao() {
+    localStorage.removeItem("token");
+    localStorage.removeItem("username");
+}
+
+function headersAuth(extra = {}) {
+    const token = getToken();
+    return {
+        ...extra,
+        ...(token ? { "Authorization": "Bearer " + token } : {})
+    };
+}
+
+function mostrarLogin() {
+    appPrincipal.classList.add("hidden");
+    telaLogin.classList.remove("hidden");
+}
+
+function mostrarApp() {
+    telaLogin.classList.add("hidden");
+    appPrincipal.classList.remove("hidden");
+    usuarioLogadoSpan.textContent = localStorage.getItem("username") || "";
+    carregarPratos();
+    carregarSelectPratos();
+    carregarPedidos();
+}
+
+async function fetchAutenticado(url, options = {}) {
+    const resp = await fetch(url, {
+        ...options,
+        headers: headersAuth(options.headers || {})
+    });
+    if (resp.status === 401) {
+        limparSessao();
+        mostrarLogin();
+        throw new Error("Sessão expirada. Faça login novamente.");
+    }
+    return resp;
+}
+
 async function extrairErro(resp, padrao) {
     try {
         const data = await resp.json();
@@ -47,6 +110,67 @@ async function extrairErro(resp, padrao) {
         return padrao;
     }
 }
+
+formLogin.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    loginErro.classList.add("hidden");
+
+    const username = loginUsername.value.trim();
+    const password = loginPassword.value;
+
+    try {
+        const resp = await fetch(API_LOGIN, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password })
+        });
+
+        if (!resp.ok) {
+            const msg = await extrairErro(resp, "Usuário ou senha inválidos");
+            loginErro.textContent = msg;
+            loginErro.classList.remove("hidden");
+            return;
+        }
+
+        const data = await resp.json();
+        setSessao(data.token, data.username);
+        loginPassword.value = "";
+        mostrarApp();
+    } catch (err) {
+        loginErro.textContent = "Erro ao conectar ao servidor.";
+        loginErro.classList.remove("hidden");
+    }
+});
+
+btnLogout.addEventListener("click", () => {
+    limparSessao();
+    pedidoAtivo = null;
+    areaPedidoAtivo.classList.add("hidden");
+    mostrarLogin();
+});
+
+btnExportarCsv.addEventListener("click", async (e) => {
+    e.preventDefault();
+    try {
+        const resp = await fetchAutenticado(API_EXPORTAR_CSV);
+        if (!resp.ok) {
+            const msg = await extrairErro(resp, "Não foi possível exportar o CSV.");
+            alert("Erro: " + msg);
+            return;
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "pratos.csv";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        alert("Erro: " + err.message);
+    }
+});
 
 // ================= CRUD DE PRATOS =================
 
@@ -71,7 +195,7 @@ async function carregarPratos() {
             url = `${API}/buscar?${params.toString()}`;
         }
 
-        const resp = await fetch(url, { cache: "no-store" });
+        const resp = await fetchAutenticado(url, { cache: "no-store" });
         if (!resp.ok) {
             const msg = await extrairErro(resp, "Erro na API: " + resp.status);
             throw new Error(msg);
@@ -124,7 +248,7 @@ function renderizarTabela(pratos) {
     corpoTabela.querySelectorAll("[data-delete]").forEach(btn => {
         btn.addEventListener("click", async () => {
             if (confirm("Deseja realmente excluir este prato?")) {
-                const resp = await fetch(`${API}/${btn.dataset.delete}`, { method: "DELETE" });
+                const resp = await fetchAutenticado(`${API}/${btn.dataset.delete}`, { method: "DELETE" });
                 if (!resp.ok) {
                     const msg = await extrairErro(resp, "Não foi possível excluir.");
                     alert("Erro: " + msg);
@@ -181,7 +305,6 @@ form.addEventListener("submit", async (e) => {
         descricao: descricaoInput.value.trim()
     };
 
-    // Validações no cliente (UX)
     if (!payload.nome) {
         alert("Informe o nome do prato.");
         return;
@@ -205,13 +328,13 @@ form.addEventListener("submit", async (e) => {
 
     let resp;
     if (editando) {
-        resp = await fetch(`${API}/${pratoIdInput.value}`, {
+        resp = await fetchAutenticado(`${API}/${pratoIdInput.value}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
         });
     } else {
-        resp = await fetch(API, {
+        resp = await fetchAutenticado(API, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
@@ -253,7 +376,7 @@ btnLimparFiltro.addEventListener("click", () => {
 
 async function carregarPedidos() {
     try {
-        const resp = await fetch(API_PEDIDOS, { cache: "no-store" });
+        const resp = await fetchAutenticado(API_PEDIDOS, { cache: "no-store" });
         if (!resp.ok) throw new Error("Erro na API: " + resp.status);
         const pedidos = await resp.json();
         renderizarPedidos(pedidos);
@@ -292,7 +415,7 @@ function renderizarPedidos(pedidos) {
 
     corpoTabelaPedidos.querySelectorAll("[data-pagar]").forEach(btn => {
         btn.addEventListener("click", async () => {
-            const resp = await fetch(`${API_PEDIDOS}/${btn.dataset.pagar}/pagar`, { method: "POST" });
+            const resp = await fetchAutenticado(`${API_PEDIDOS}/${btn.dataset.pagar}/pagar`, { method: "POST" });
             if (!resp.ok) {
                 const msg = await extrairErro(resp, "Não foi possível pagar o pedido.");
                 alert("Erro: " + msg);
@@ -305,7 +428,7 @@ function renderizarPedidos(pedidos) {
 
 async function carregarFaturamento() {
     try {
-        const resp = await fetch(API_FATURAMENTO, { cache: "no-store" });
+        const resp = await fetchAutenticado(API_FATURAMENTO, { cache: "no-store" });
         const data = await resp.json();
         faturamentoTotalSpan.textContent = Number(data.faturamento).toFixed(2).replace(".", ",");
     } catch (e) {
@@ -315,7 +438,7 @@ async function carregarFaturamento() {
 
 async function carregarSelectPratos() {
     try {
-        const resp = await fetch(API, { cache: "no-store" });
+        const resp = await fetchAutenticado(API, { cache: "no-store" });
         const pratos = await resp.json();
         selectPrato.innerHTML = pratos.map(p =>
             `<option value="${p.id}">${p.nome} — R$ ${Number(p.preco).toFixed(2).replace(".", ",")}</option>`
@@ -326,7 +449,7 @@ async function carregarSelectPratos() {
 }
 
 btnNovoPedido.addEventListener("click", async () => {
-    const resp = await fetch(API_PEDIDOS, { method: "POST" });
+    const resp = await fetchAutenticado(API_PEDIDOS, { method: "POST" });
     if (!resp.ok) {
         const msg = await extrairErro(resp, "Não foi possível criar o pedido.");
         alert("Erro: " + msg);
@@ -351,7 +474,7 @@ btnAddItem.addEventListener("click", async () => {
     const pratoId = selectPrato.value;
     if (!pratoId) return;
 
-    const respAdd = await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}/itens`, {
+    const respAdd = await fetchAutenticado(`${API_PEDIDOS}/${pedidoAtivo.numero}/itens`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pratoId })
@@ -363,7 +486,7 @@ btnAddItem.addEventListener("click", async () => {
         return;
     }
 
-    const resp = await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}`, { cache: "no-store" });
+    const resp = await fetchAutenticado(`${API_PEDIDOS}/${pedidoAtivo.numero}`, { cache: "no-store" });
     pedidoAtivo = await resp.json();
     atualizarPedidoAtivo();
     carregarPedidos();
@@ -371,7 +494,7 @@ btnAddItem.addEventListener("click", async () => {
 
 btnPagarPedido.addEventListener("click", async () => {
     if (!pedidoAtivo) return;
-    const resp = await fetch(`${API_PEDIDOS}/${pedidoAtivo.numero}/pagar`, { method: "POST" });
+    const resp = await fetchAutenticado(`${API_PEDIDOS}/${pedidoAtivo.numero}/pagar`, { method: "POST" });
     if (!resp.ok) {
         const msg = await extrairErro(resp, "Não foi possível pagar o pedido.");
         alert("Erro: " + msg);
@@ -393,6 +516,9 @@ function atualizarPedidoAtivo() {
 }
 
 // ================= INICIALIZAÇÃO =================
-carregarPratos();
-carregarSelectPratos();
-carregarPedidos();
+
+if (getToken()) {
+    mostrarApp();
+} else {
+    mostrarLogin();
+}

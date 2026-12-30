@@ -14,12 +14,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import model.Pedido;
 import model.Prato;
 
 public class WebView {
     private final RestauranteController controller;
     private final Path webDir = Paths.get("web").toAbsolutePath().normalize();
+
+    private final Map<String, String> sessoes = new ConcurrentHashMap<>();
 
     public WebView(RestauranteController controller) {
         this.controller = controller;
@@ -29,16 +33,62 @@ public class WebView {
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
 
         server.createContext("/", this::servirEstatico);
+        server.createContext("/api/login", this::apiLogin);
         server.createContext("/api/pratos/buscar", this::apiBuscarPratos);
         server.createContext("/api/pratos", this::apiPratos);
         server.createContext("/api/pratos/", this::apiPratoPorId);
         server.createContext("/api/pedidos", this::apiPedidos);
         server.createContext("/api/pedidos/", this::apiPedidoPorNumero);
         server.createContext("/api/faturamento", this::apiFaturamento);
+        server.createContext("/api/exportar/pratos", this::apiExportarPratosCsv);
 
         server.setExecutor(null);
         server.start();
         System.out.println("Servidor web rodando em http://localhost:8080");
+    }
+
+    // ================= AUTENTICAÇÃO =================
+
+    private void apiLogin(HttpExchange exchange) throws IOException {
+        if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+            return;
+        }
+
+        Map<String, String> body = lerJsonSimples(exchange);
+        String username = body.getOrDefault("username", "").trim();
+        String password = body.getOrDefault("password", "");
+
+        if (username.isBlank() || password.isBlank()) {
+            responderJson(exchange, 400, "{\"erro\":\"Usuário e senha obrigatórios\"}");
+            return;
+        }
+
+        boolean ok = controller.autenticar(username, password);
+        if (!ok) {
+            responderJson(exchange, 401, "{\"erro\":\"Usuário ou senha inválidos\"}");
+            return;
+        }
+
+        String token = UUID.randomUUID().toString();
+        sessoes.put(token, username);
+
+        responderJson(exchange, 200,
+            String.format("{\"token\":\"%s\",\"username\":\"%s\"}", token, escaparJson(username)));
+    }
+
+    private boolean exigirAutenticacao(HttpExchange exchange) throws IOException {
+        String auth = exchange.getRequestHeaders().getFirst("Authorization");
+        if (auth == null || !auth.startsWith("Bearer ")) {
+            responderJson(exchange, 401, "{\"erro\":\"Não autenticado\"}");
+            return false;
+        }
+        String token = auth.substring("Bearer ".length()).trim();
+        if (!sessoes.containsKey(token)) {
+            responderJson(exchange, 401, "{\"erro\":\"Sessão inválida ou expirada\"}");
+            return false;
+        }
+        return true;
     }
 
     // ================= ARQUIVOS ESTÁTICOS =================
@@ -77,6 +127,8 @@ public class WebView {
     // ================= API: GET /api/pratos/buscar =================
 
     private void apiBuscarPratos(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
         if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
             responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
             return;
@@ -106,6 +158,8 @@ public class WebView {
     // ================= API: /api/pratos =================
 
     private void apiPratos(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
         String method = exchange.getRequestMethod();
 
         if ("GET".equalsIgnoreCase(method)) {
@@ -148,7 +202,7 @@ public class WebView {
             if (ok) {
                 responderJson(exchange, 201, "{\"ok\":true}");
             } else {
-                responderJson(exchange, 400, "{\"erro\":\"Não foi possível inserir o prato. Verifique os dados.\"}");
+                responderJson(exchange, 400, "{\"erro\":\"Não foi possível inserir o prato\"}");
             }
         } else {
             responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
@@ -158,6 +212,8 @@ public class WebView {
     // ================= API: /api/pratos/{id} =================
 
     private void apiPratoPorId(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
         String path = exchange.getRequestURI().getPath();
         String idStr = path.substring("/api/pratos/".length());
         int id;
@@ -167,7 +223,6 @@ public class WebView {
             responderJson(exchange, 400, "{\"erro\":\"ID inválido\"}");
             return;
         }
-
         if (id <= 0) {
             responderJson(exchange, 400, "{\"erro\":\"ID inválido\"}");
             return;
@@ -215,6 +270,8 @@ public class WebView {
     // ================= API: /api/pedidos =================
 
     private void apiPedidos(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
         String method = exchange.getRequestMethod();
 
         if ("GET".equalsIgnoreCase(method)) {
@@ -239,6 +296,8 @@ public class WebView {
     // ================= API: /api/pedidos/{numero} =================
 
     private void apiPedidoPorNumero(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
         String path = exchange.getRequestURI().getPath();
         String resto = path.substring("/api/pedidos/".length());
         String[] partes = resto.split("/");
@@ -250,7 +309,6 @@ public class WebView {
             responderJson(exchange, 400, "{\"erro\":\"Número inválido\"}");
             return;
         }
-
         if (numero <= 0) {
             responderJson(exchange, 400, "{\"erro\":\"Número inválido\"}");
             return;
@@ -280,7 +338,7 @@ public class WebView {
                 return;
             }
             boolean ok = controller.adicionarItemPedido(numero, pratoId);
-            responderJson(exchange, ok ? 200 : 400, ok ? "{\"ok\":true}" : "{\"erro\":\"Falha ao adicionar item. Verifique se o prato existe.\"}");
+            responderJson(exchange, ok ? 200 : 400, ok ? "{\"ok\":true}" : "{\"erro\":\"Falha ao adicionar item\"}");
 
         } else if (partes.length == 2 && "pagar".equals(partes[1]) && "POST".equalsIgnoreCase(method)) {
             boolean ok = controller.pagarPedido(numero);
@@ -294,12 +352,50 @@ public class WebView {
     // ================= API: /api/faturamento =================
 
     private void apiFaturamento(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
         if ("GET".equalsIgnoreCase(exchange.getRequestMethod())) {
             double total = controller.calcularFaturamento();
             responderJson(exchange, 200, String.format(Locale.US, "{\"faturamento\":%.2f}", total));
         } else {
             responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
         }
+    }
+
+    // ================= API: /api/exportar/pratos (CSV) =================
+
+    private void apiExportarPratosCsv(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+            return;
+        }
+
+        List<Prato> pratos = controller.listarPratos();
+        StringBuilder csv = new StringBuilder("id,nome,preco,descricao\n");
+        for (Prato p : pratos) {
+            csv.append(p.getId()).append(",")
+               .append(escaparCsv(p.getNome())).append(",")
+               .append(String.format(Locale.US, "%.2f", p.getPreco())).append(",")
+               .append(escaparCsv(p.getDescricao())).append("\n");
+        }
+
+        byte[] bytes = csv.toString().getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "text/csv; charset=UTF-8");
+        exchange.getResponseHeaders().add("Content-Disposition", "attachment; filename=\"pratos.csv\"");
+        exchange.sendResponseHeaders(200, bytes.length);
+        try (OutputStream os = exchange.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    private String escaparCsv(String s) {
+        if (s == null) return "";
+        if (s.contains(",") || s.contains("\"") || s.contains("\n")) {
+            return "\"" + s.replace("\"", "\"\"") + "\"";
+        }
+        return s;
     }
 
     // ================= HELPERS =================
