@@ -1,5 +1,7 @@
 package controller;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import model.Pedido;
 import model.Prato;
@@ -8,6 +10,9 @@ import model.dao.PersistenciaSQLite;
 
 public class RestauranteController {
     private Restaurante restaurante;
+
+    private static final DateTimeFormatter FORMATO_DATA =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     public RestauranteController() {
         restaurante = new Restaurante();
@@ -104,8 +109,10 @@ public class RestauranteController {
         return restaurante.criarPedido();
     }
 
+    // ALTERADO: registra a data/hora atual ao criar o pedido
     public Pedido criarPedido() {
         Pedido pedido = restaurante.criarPedido();
+        pedido.setDataPedido(LocalDateTime.now().format(FORMATO_DATA));
         PersistenciaSQLite.salvarPedido(pedido);
         return pedido;
     }
@@ -170,5 +177,19 @@ public class RestauranteController {
         for (Pedido p : restaurante.getPedidos()) {
             PersistenciaSQLite.salvarPedido(p);
         }
+    }
+
+    // ================= RELATÓRIOS =================
+
+    public double faturamentoPorPeriodo(String dataInicio, String dataFim) {
+        return PersistenciaSQLite.faturamentoPorPeriodo(dataInicio, dataFim);
+    }
+
+    public List<Object[]> pratosMaisVendidos() {
+        return PersistenciaSQLite.pratosMaisVendidos();
+    }
+
+    public List<Object[]> faturamentoPorDia() {
+        return PersistenciaSQLite.faturamentoPorDia();
     }
 }

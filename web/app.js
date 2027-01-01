@@ -48,6 +48,14 @@ const corpoTabelaPedidos = document.getElementById("corpoTabelaPedidos");
 const vazioPedidos = document.getElementById("vazioPedidos");
 const faturamentoTotalSpan = document.getElementById("faturamentoTotal");
 
+// ================= ELEMENTOS DE RELATÓRIOS =================
+const relInicio = document.getElementById("relInicio");
+const relFim = document.getElementById("relFim");
+const btnRelFaturamento = document.getElementById("btnRelFaturamento");
+const relTotalPeriodo = document.getElementById("relTotalPeriodo");
+const corpoMaisVendidos = document.getElementById("corpoMaisVendidos");
+const corpoFaturamentoDia = document.getElementById("corpoFaturamentoDia");
+
 let editando = false;
 let pedidoAtivo = null;
 
@@ -87,6 +95,8 @@ function mostrarApp() {
     carregarPratos();
     carregarSelectPratos();
     carregarPedidos();
+    if (typeof carregarMaisVendidos === "function") carregarMaisVendidos();
+    if (typeof carregarFaturamentoPorDia === "function") carregarFaturamentoPorDia();
 }
 
 async function fetchAutenticado(url, options = {}) {
@@ -386,6 +396,7 @@ async function carregarPedidos() {
     carregarFaturamento();
 }
 
+// ALTERADO: agora exibe a coluna dataPedido
 function renderizarPedidos(pedidos) {
     corpoTabelaPedidos.innerHTML = "";
 
@@ -403,6 +414,7 @@ function renderizarPedidos(pedidos) {
         const tr = document.createElement("tr");
         tr.innerHTML = `
             <td class="fw-semibold">#${p.numero}</td>
+            <td class="small text-muted">${p.dataPedido || "-"}</td>
             <td>${itensTexto || "-"}</td>
             <td>R$ ${Number(p.total).toFixed(2).replace(".", ",")}</td>
             <td>${p.pago ? '<span class="badge bg-dark rounded-0 text-uppercase tracking-wide">Pago</span>' : '<span class="badge bg-light text-dark border rounded-0 text-uppercase tracking-wide">Pendente</span>'}</td>
@@ -513,6 +525,69 @@ function atualizarPedidoAtivo() {
         listaItensPedido.appendChild(li);
     });
     pedidoTotalSpan.textContent = Number(pedidoAtivo.total).toFixed(2).replace(".", ",");
+}
+
+// ================= RELATÓRIOS =================
+
+const API_REL_FATURAMENTO = "/api/relatorios/faturamento";
+const API_REL_MAIS_VENDIDOS = "/api/relatorios/mais-vendidos";
+const API_REL_FATURAMENTO_DIA = "/api/relatorios/faturamento-por-dia";
+
+async function consultarFaturamentoPeriodo() {
+    const params = new URLSearchParams();
+    if (relInicio && relInicio.value) params.append("inicio", relInicio.value);
+    if (relFim && relFim.value) params.append("fim", relFim.value);
+
+    try {
+        const resp = await fetchAutenticado(`${API_REL_FATURAMENTO}?${params.toString()}`);
+        if (!resp.ok) {
+            alert("Erro ao consultar faturamento.");
+            return;
+        }
+        const data = await resp.json();
+        relTotalPeriodo.textContent = Number(data.faturamento).toFixed(2).replace(".", ",");
+    } catch (e) {
+        console.error("Erro ao consultar faturamento por período:", e);
+    }
+}
+
+async function carregarMaisVendidos() {
+    if (!corpoMaisVendidos) return;
+    try {
+        const resp = await fetchAutenticado(API_REL_MAIS_VENDIDOS);
+        if (!resp.ok) return;
+        const lista = await resp.json();
+        corpoMaisVendidos.innerHTML = lista.map(r => `
+            <tr>
+                <td class="fw-semibold">${r.nome}</td>
+                <td>${r.quantidade}</td>
+                <td>R$ ${Number(r.total).toFixed(2).replace(".", ",")}</td>
+            </tr>
+        `).join("") || `<tr><td colspan="3" class="text-muted">Nenhum dado.</td></tr>`;
+    } catch (e) {
+        console.error("Erro ao carregar mais vendidos:", e);
+    }
+}
+
+async function carregarFaturamentoPorDia() {
+    if (!corpoFaturamentoDia) return;
+    try {
+        const resp = await fetchAutenticado(API_REL_FATURAMENTO_DIA);
+        if (!resp.ok) return;
+        const lista = await resp.json();
+        corpoFaturamentoDia.innerHTML = lista.map(r => `
+            <tr>
+                <td>${r.dia}</td>
+                <td>R$ ${Number(r.total).toFixed(2).replace(".", ",")}</td>
+            </tr>
+        `).join("") || `<tr><td colspan="2" class="text-muted">Nenhum dado.</td></tr>`;
+    } catch (e) {
+        console.error("Erro ao carregar faturamento por dia:", e);
+    }
+}
+
+if (btnRelFaturamento) {
+    btnRelFaturamento.addEventListener("click", consultarFaturamentoPeriodo);
 }
 
 // ================= INICIALIZAÇÃO =================

@@ -29,7 +29,8 @@ public class PersistenciaSQLite {
         String sqlPedidos = """
             CREATE TABLE IF NOT EXISTS pedidos (
                 numero INTEGER PRIMARY KEY,
-                pago INTEGER NOT NULL DEFAULT 0
+                pago INTEGER NOT NULL DEFAULT 0,
+                data_pedido TEXT DEFAULT (datetime('now'))
             );
             """;
 
@@ -57,10 +58,33 @@ public class PersistenciaSQLite {
             stmt.execute(sqlPedidos);
             stmt.execute(sqlItens);
             stmt.execute(sqlUsuarios);
+
+            // Migração para bancos antigos que ainda não têm a coluna data_pedido
+            adicionarColunaDataPedidoSeNecessario(conn);
+
             inserirPratosIniciaisSeVazio(conn);
             inserirUsuarioAdminSeVazio(conn);
         } catch (SQLException e) {
             System.err.println("Erro ao inicializar banco: " + e.getMessage());
+        }
+    }
+
+    private static void adicionarColunaDataPedidoSeNecessario(Connection conn) {
+        boolean existe = false;
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA table_info(pedidos)")) {
+            while (rs.next()) {
+                if ("data_pedido".equalsIgnoreCase(rs.getString("name"))) {
+                    existe = true;
+                    break;
+                }
+            }
+            if (!existe) {
+                st.execute("ALTER TABLE pedidos ADD COLUMN data_pedido TEXT");
+                st.execute("UPDATE pedidos SET data_pedido = datetime('now') WHERE data_pedido IS NULL");
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao migrar coluna data_pedido: " + e.getMessage());
         }
     }
 
@@ -89,7 +113,6 @@ public class PersistenciaSQLite {
         }
     }
 
-    // Cria o usuário admin padrão (admin / admin123) se não houver nenhum usuário
     private static void inserirUsuarioAdminSeVazio(Connection conn) throws SQLException {
         try (Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM usuarios")) {
@@ -128,26 +151,7 @@ public class PersistenciaSQLite {
     }
 
     public static List<Prato> listarCardapio() {
-        List<Prato> cardapio = new ArrayList<>();
-        String sql = "SELECT id, nome, preco, descricao FROM pratos ORDER BY id";
-
-        try (Connection conn = DriverManager.getConnection(URL);
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-
-            while (rs.next()) {
-                Prato prato = new Prato(
-                    rs.getInt("id"),
-                    rs.getString("nome"),
-                    rs.getDouble("preco"),
-                    rs.getString("descricao")
-                );
-                cardapio.add(prato);
-            }
-        } catch (SQLException e) {
-            System.err.println("Erro ao listar cardápio: " + e.getMessage());
-        }
-        return cardapio;
+        return listarPratos();
     }
 
     public static List<Prato> buscarPratos(String nome, Double precoMin, Double precoMax) {
@@ -272,7 +276,13 @@ public class PersistenciaSQLite {
             System.err.println("Erro: pedido nulo.");
             return;
         }
-        String sqlPedido = "INSERT OR REPLACE INTO pedidos (numero, pago) VALUES (?, ?)";
+        String sqlPedido = """
+            INSERT INTO pedidos (numero, pago, data_pedido)
+            VALUES (?, ?, COALESCE(?, datetime('now')))
+            ON CONFLICT(numero) DO UPDATE SET
+                pago = excluded.pago,
+                data_pedido = COALESCE(pedidos.data_pedido, excluded.data_pedido)
+            """;
         String sqlLimparItens = "DELETE FROM itens_pedido WHERE pedido_numero = ?";
         String sqlItem = "INSERT INTO itens_pedido (pedido_numero, nome_prato, preco) VALUES (?, ?, ?)";
 
@@ -281,6 +291,11 @@ public class PersistenciaSQLite {
             try (PreparedStatement psPedido = conn.prepareStatement(sqlPedido)) {
                 psPedido.setInt(1, pedido.getNumero());
                 psPedido.setInt(2, pedido.isPago() ? 1 : 0);
+                if (pedido.getDataPedido() != null && !pedido.getDataPedido().isBlank()) {
+                    psPedido.setString(3, pedido.getDataPedido());
+                } else {
+                    psPedido.setNull(3, Types.VARCHAR);
+                }
                 psPedido.executeUpdate();
             }
             try (PreparedStatement psLimpar = conn.prepareStatement(sqlLimparItens)) {
@@ -319,7 +334,7 @@ public class PersistenciaSQLite {
     public static List<Pedido> carregarPedidos() {
         List<Pedido> pedidos = new ArrayList<>();
         String sql = """
-            SELECT p.numero, p.pago, i.nome_prato, i.preco
+            SELECT p.numero, p.pago, p.data_pedido, i.nome_prato, i.preco
             FROM pedidos p
             LEFT JOIN itens_pedido i ON i.pedido_numero = p.numero
             ORDER BY p.numero, i.id
@@ -332,7 +347,8 @@ public class PersistenciaSQLite {
             while (rs.next()) {
                 int numero = rs.getInt("numero");
                 if (numero != numeroAtual) {
-                    pedidoAtual = new Pedido(numero);
+                    String data = rs.getString("data_pedido");
+                    pedidoAtual = new Pedido(numero, data);
                     if (rs.getInt("pago") == 1) pedidoAtual.pagar();
                     pedidos.add(pedidoAtual);
                     numeroAtual = numero;
@@ -346,6 +362,89 @@ public class PersistenciaSQLite {
             System.err.println("Erro ao carregar pedidos: " + e.getMessage());
         }
         return pedidos;
+    }
+
+    // ================= RELATÓRIOS =================
+
+    public static double faturamentoPorPeriodo(String dataInicio, String dataFim) {
+        StringBuilder sql = new StringBuilder("""
+            SELECT COALESCE(SUM(i.preco), 0) AS total
+            FROM pedidos p
+            JOIN itens_pedido i ON i.pedido_numero = p.numero
+            WHERE p.pago = 1
+            """);
+        List<Object> params = new ArrayList<>();
+
+        if (dataInicio != null && !dataInicio.isBlank()) {
+            sql.append(" AND date(p.data_pedido) >= date(?)");
+            params.add(dataInicio.trim());
+        }
+        if (dataFim != null && !dataFim.isBlank()) {
+            sql.append(" AND date(p.data_pedido) <= date(?)");
+            params.add(dataFim.trim());
+        }
+
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) return rs.getDouble("total");
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao calcular faturamento por período: " + e.getMessage());
+        }
+        return 0.0;
+    }
+
+    public static List<Object[]> pratosMaisVendidos() {
+        List<Object[]> resultado = new ArrayList<>();
+        String sql = """
+            SELECT nome_prato, COUNT(*) AS qtd, SUM(preco) AS total
+            FROM itens_pedido
+            GROUP BY nome_prato
+            ORDER BY qtd DESC, nome_prato ASC
+            """;
+        try (Connection conn = DriverManager.getConnection(URL);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                resultado.add(new Object[]{
+                    rs.getString("nome_prato"),
+                    rs.getInt("qtd"),
+                    rs.getDouble("total")
+                });
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao obter pratos mais vendidos: " + e.getMessage());
+        }
+        return resultado;
+    }
+
+    public static List<Object[]> faturamentoPorDia() {
+        List<Object[]> resultado = new ArrayList<>();
+        String sql = """
+            SELECT date(p.data_pedido) AS dia, COALESCE(SUM(i.preco), 0) AS total
+            FROM pedidos p
+            JOIN itens_pedido i ON i.pedido_numero = p.numero
+            WHERE p.pago = 1
+            GROUP BY date(p.data_pedido)
+            ORDER BY dia DESC
+            """;
+        try (Connection conn = DriverManager.getConnection(URL);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                resultado.add(new Object[]{
+                    rs.getString("dia"),
+                    rs.getDouble("total")
+                });
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao obter faturamento por dia: " + e.getMessage());
+        }
+        return resultado;
     }
 
     // ================= USUÁRIOS / AUTENTICAÇÃO =================
@@ -410,3 +509,4 @@ public class PersistenciaSQLite {
         return null;
     }
 }
+

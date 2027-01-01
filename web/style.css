@@ -49,6 +49,11 @@ body {
     box-shadow: 0 0 0 0.15rem rgba(0, 0, 0, 0.08);
 }
 
+/* Inputs de data (relatórios) */
+input[type="date"].form-control {
+    min-height: 42px;
+}
+
 /* Botões com transição */
 .btn {
     transition: transform 0.15s ease, background-color 0.2s ease, color 0.2s ease;
@@ -121,6 +126,19 @@ body {
     border-bottom: none;
 }
 
+/* Separadores dentro de cards de relatório */
+.card hr {
+    border-top: 1px solid #e5e5e5;
+    opacity: 1;
+    margin: 2rem 0;
+}
+
+/* Coluna de data na tabela de pedidos */
+.tabela-pedidos td:nth-child(2),
+.tabela-pedidos th:nth-child(2) {
+    white-space: nowrap;
+}
+
 /* ================= ANIMAÇÕES (Behance-style) ================= */
 
 @keyframes fadeIn {
@@ -184,4 +202,3 @@ body {
         display: none;
     }
 }
-

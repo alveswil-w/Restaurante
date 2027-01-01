@@ -41,6 +41,9 @@ public class WebView {
         server.createContext("/api/pedidos/", this::apiPedidoPorNumero);
         server.createContext("/api/faturamento", this::apiFaturamento);
         server.createContext("/api/exportar/pratos", this::apiExportarPratosCsv);
+        server.createContext("/api/relatorios/faturamento", this::apiRelatorioFaturamento);
+        server.createContext("/api/relatorios/mais-vendidos", this::apiRelatorioMaisVendidos);
+        server.createContext("/api/relatorios/faturamento-por-dia", this::apiRelatorioFaturamentoPorDia);
 
         server.setExecutor(null);
         server.start();
@@ -398,6 +401,71 @@ public class WebView {
         return s;
     }
 
+    // ================= API: RELATÓRIOS =================
+
+    private void apiRelatorioFaturamento(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+            return;
+        }
+
+        Map<String, String> query = lerQueryString(exchange.getRequestURI().getQuery());
+        String inicio = query.get("inicio");
+        String fim = query.get("fim");
+
+        double total = controller.faturamentoPorPeriodo(inicio, fim);
+        responderJson(exchange, 200, String.format(Locale.US, "{\"faturamento\":%.2f}", total));
+    }
+
+    private void apiRelatorioMaisVendidos(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+            return;
+        }
+
+        List<Object[]> lista = controller.pratosMaisVendidos();
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < lista.size(); i++) {
+            Object[] row = lista.get(i);
+            json.append(String.format(Locale.US,
+                "{\"nome\":\"%s\",\"quantidade\":%d,\"total\":%.2f}",
+                escaparJson((String) row[0]),
+                (Integer) row[1],
+                (Double) row[2]
+            ));
+            if (i < lista.size() - 1) json.append(",");
+        }
+        json.append("]");
+        responderJson(exchange, 200, json.toString());
+    }
+
+    private void apiRelatorioFaturamentoPorDia(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+            return;
+        }
+
+        List<Object[]> lista = controller.faturamentoPorDia();
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < lista.size(); i++) {
+            Object[] row = lista.get(i);
+            json.append(String.format(Locale.US,
+                "{\"dia\":\"%s\",\"total\":%.2f}",
+                escaparJson((String) row[0]),
+                (Double) row[1]
+            ));
+            if (i < lista.size() - 1) json.append(",");
+        }
+        json.append("]");
+        responderJson(exchange, 200, json.toString());
+    }
+
     // ================= HELPERS =================
 
     private String pratoParaJson(Prato p) {
@@ -427,10 +495,11 @@ public class WebView {
         itens.append("]");
 
         return String.format(Locale.US,
-            "{\"numero\":%d,\"pago\":%s,\"total\":%.2f,\"itens\":%s}",
+            "{\"numero\":%d,\"pago\":%s,\"total\":%.2f,\"dataPedido\":\"%s\",\"itens\":%s}",
             p.getNumero(),
             p.isPago() ? "true" : "false",
             p.calcularTotal(),
+            escaparJson(p.getDataPedido() == null ? "" : p.getDataPedido()),
             itens.toString()
         );
     }

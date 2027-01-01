@@ -171,6 +171,7 @@
                             <thead class="table-light">
                                 <tr class="text-uppercase small text-muted">
                                     <th>Pedido</th>
+                                    <th>Data</th>
                                     <th>Itens</th>
                                     <th>Total</th>
                                     <th>Status</th>
@@ -181,6 +182,64 @@
                         </table>
                     </div>
                     <p id="vazioPedidos" class="vazio hidden text-center text-muted py-4 mb-0">Nenhum pedido registrado.</p>
+                </div>
+            </section>
+
+            <!-- Relatórios -->
+            <section class="card border-0 shadow-sm rounded-0 mb-5 fade-in-up delay-3">
+                <div class="card-header bg-black text-white border-0 rounded-0 py-3">
+                    <h2 class="h6 text-uppercase m-0 tracking-wide">Relatórios</h2>
+                </div>
+                <div class="card-body p-4">
+
+                    <!-- Faturamento por período -->
+                    <h3 class="h6 text-uppercase text-muted mb-3">Faturamento por período</h3>
+                    <div class="row g-2 mb-4 filtros">
+                        <div class="col-md-4">
+                            <input type="date" id="relInicio" class="form-control rounded-0">
+                        </div>
+                        <div class="col-md-4">
+                            <input type="date" id="relFim" class="form-control rounded-0">
+                        </div>
+                        <div class="col-md-4">
+                            <button type="button" id="btnRelFaturamento" class="btn btn-dark w-100 rounded-0 text-uppercase tracking-wide">Consultar</button>
+                        </div>
+                    </div>
+                    <p class="fw-bold">Total no período: R$ <span id="relTotalPeriodo">0,00</span></p>
+
+                    <hr>
+
+                    <!-- Pratos mais vendidos -->
+                    <h3 class="h6 text-uppercase text-muted mb-3">Pratos mais vendidos</h3>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead class="table-light">
+                                <tr class="text-uppercase small text-muted">
+                                    <th>Prato</th>
+                                    <th>Quantidade</th>
+                                    <th>Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="corpoMaisVendidos"></tbody>
+                        </table>
+                    </div>
+
+                    <hr>
+
+                    <!-- Faturamento por dia -->
+                    <h3 class="h6 text-uppercase text-muted mb-3">Faturamento por dia</h3>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead class="table-light">
+                                <tr class="text-uppercase small text-muted">
+                                    <th>Dia</th>
+                                    <th>Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="corpoFaturamentoDia"></tbody>
+                        </table>
+                    </div>
+
                 </div>
             </section>
 
