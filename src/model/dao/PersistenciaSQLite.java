@@ -59,7 +59,6 @@ public class PersistenciaSQLite {
             stmt.execute(sqlItens);
             stmt.execute(sqlUsuarios);
 
-            // Migração para bancos antigos que ainda não têm a coluna data_pedido
             adicionarColunaDataPedidoSeNecessario(conn);
 
             inserirPratosIniciaisSeVazio(conn);
@@ -508,5 +507,94 @@ public class PersistenciaSQLite {
         }
         return null;
     }
-}
 
+    // ================= CRUD DE USUÁRIOS =================
+
+    public static class Usuario {
+        public int id;
+        public String username;
+
+        public Usuario(int id, String username) {
+            this.id = id;
+            this.username = username;
+        }
+    }
+
+    public static List<Usuario> listarUsuarios() {
+        List<Usuario> usuarios = new ArrayList<>();
+        String sql = "SELECT id, username FROM usuarios ORDER BY id";
+        try (Connection conn = DriverManager.getConnection(URL);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                usuarios.add(new Usuario(rs.getInt("id"), rs.getString("username")));
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao listar usuários: " + e.getMessage());
+        }
+        return usuarios;
+    }
+
+    public static Usuario buscarUsuarioPorId(int id) {
+        if (id <= 0) return null;
+        String sql = "SELECT id, username FROM usuarios WHERE id = ?";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new Usuario(rs.getInt("id"), rs.getString("username"));
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erro ao buscar usuário: " + e.getMessage());
+        }
+        return null;
+    }
+
+    public static boolean inserirUsuarioComSenha(String username, String senha) {
+        if (username == null || username.isBlank() || senha == null || senha.isBlank()) return false;
+        return inserirUsuario(username.trim(), hashPassword(senha));
+    }
+
+    public static boolean atualizarSenhaUsuario(int id, String novaSenha) {
+        if (id <= 0 || novaSenha == null || novaSenha.isBlank()) return false;
+        String sql = "UPDATE usuarios SET password_hash = ? WHERE id = ?";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, hashPassword(novaSenha));
+            ps.setInt(2, id);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("Erro ao atualizar senha: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static boolean atualizarUsernameUsuario(int id, String novoUsername) {
+        if (id <= 0 || novoUsername == null || novoUsername.isBlank()) return false;
+        String sql = "UPDATE usuarios SET username = ? WHERE id = ?";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, novoUsername.trim());
+            ps.setInt(2, id);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("Erro ao atualizar username: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public static boolean deletarUsuario(int id) {
+        if (id <= 0) return false;
+        String sql = "DELETE FROM usuarios WHERE id = ?";
+        try (Connection conn = DriverManager.getConnection(URL);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, id);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("Erro ao deletar usuário: " + e.getMessage());
+            return false;
+        }
+    }
+}

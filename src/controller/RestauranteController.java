@@ -109,7 +109,6 @@ public class RestauranteController {
         return restaurante.criarPedido();
     }
 
-    // ALTERADO: registra a data/hora atual ao criar o pedido
     public Pedido criarPedido() {
         Pedido pedido = restaurante.criarPedido();
         pedido.setDataPedido(LocalDateTime.now().format(FORMATO_DATA));
@@ -192,4 +191,31 @@ public class RestauranteController {
     public List<Object[]> faturamentoPorDia() {
         return PersistenciaSQLite.faturamentoPorDia();
     }
+
+    // ================= CRUD DE USUÁRIOS =================
+
+    public List<PersistenciaSQLite.Usuario> listarUsuarios() {
+        return PersistenciaSQLite.listarUsuarios();
+    }
+
+    public PersistenciaSQLite.Usuario buscarUsuarioPorId(int id) {
+        return PersistenciaSQLite.buscarUsuarioPorId(id);
+    }
+
+    public boolean inserirUsuario(String username, String senha) {
+        return PersistenciaSQLite.inserirUsuarioComSenha(username, senha);
+    }
+
+    public boolean atualizarSenhaUsuario(int id, String novaSenha) {
+        return PersistenciaSQLite.atualizarSenhaUsuario(id, novaSenha);
+    }
+
+    public boolean atualizarUsernameUsuario(int id, String novoUsername) {
+        return PersistenciaSQLite.atualizarUsernameUsuario(id, novoUsername);
+    }
+
+    public boolean deletarUsuario(int id) {
+        return PersistenciaSQLite.deletarUsuario(id);
+    }
 }
+

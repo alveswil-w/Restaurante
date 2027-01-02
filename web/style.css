@@ -139,6 +139,12 @@ input[type="date"].form-control {
     white-space: nowrap;
 }
 
+/* Evita quebra na coluna username da tabela de usuários */
+#corpoUsuarios td:nth-child(2),
+#corpoUsuarios th:nth-child(2) {
+    white-space: nowrap;
+}
+
 /* ================= ANIMAÇÕES (Behance-style) ================= */
 
 @keyframes fadeIn {

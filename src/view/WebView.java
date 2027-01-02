@@ -18,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import model.Pedido;
 import model.Prato;
+import model.dao.PersistenciaSQLite;
 
 public class WebView {
     private final RestauranteController controller;
@@ -44,6 +45,8 @@ public class WebView {
         server.createContext("/api/relatorios/faturamento", this::apiRelatorioFaturamento);
         server.createContext("/api/relatorios/mais-vendidos", this::apiRelatorioMaisVendidos);
         server.createContext("/api/relatorios/faturamento-por-dia", this::apiRelatorioFaturamentoPorDia);
+        server.createContext("/api/usuarios", this::apiUsuarios);
+        server.createContext("/api/usuarios/", this::apiUsuarioPorId);
 
         server.setExecutor(null);
         server.start();
@@ -466,6 +469,97 @@ public class WebView {
         responderJson(exchange, 200, json.toString());
     }
 
+    // ================= API: /api/usuarios =================
+
+    private void apiUsuarios(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
+        String method = exchange.getRequestMethod();
+
+        if ("GET".equalsIgnoreCase(method)) {
+            List<PersistenciaSQLite.Usuario> usuarios = controller.listarUsuarios();
+            StringBuilder json = new StringBuilder("[");
+            for (int i = 0; i < usuarios.size(); i++) {
+                PersistenciaSQLite.Usuario u = usuarios.get(i);
+                json.append(String.format(Locale.US,
+                    "{\"id\":%d,\"username\":\"%s\"}",
+                    u.id,
+                    escaparJson(u.username)
+                ));
+                if (i < usuarios.size() - 1) json.append(",");
+            }
+            json.append("]");
+            responderJson(exchange, 200, json.toString());
+
+        } else if ("POST".equalsIgnoreCase(method)) {
+            Map<String, String> body = lerJsonSimples(exchange);
+            String username = body.getOrDefault("username", "").trim();
+            String senha = body.getOrDefault("senha", "");
+
+            if (username.isBlank() || senha.isBlank()) {
+                responderJson(exchange, 400, "{\"erro\":\"Usuário e senha obrigatórios\"}");
+                return;
+            }
+            boolean ok = controller.inserirUsuario(username, senha);
+            if (ok) {
+                responderJson(exchange, 201, "{\"ok\":true}");
+            } else {
+                responderJson(exchange, 400, "{\"erro\":\"Não foi possível inserir o usuário (username pode já existir)\"}");
+            }
+        } else {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+        }
+    }
+
+    // ================= API: /api/usuarios/{id} =================
+
+    private void apiUsuarioPorId(HttpExchange exchange) throws IOException {
+        if (!exigirAutenticacao(exchange)) return;
+
+        String path = exchange.getRequestURI().getPath();
+        String idStr = path.substring("/api/usuarios/".length());
+        int id;
+        try {
+            id = Integer.parseInt(idStr);
+        } catch (NumberFormatException e) {
+            responderJson(exchange, 400, "{\"erro\":\"ID inválido\"}");
+            return;
+        }
+        if (id <= 0) {
+            responderJson(exchange, 400, "{\"erro\":\"ID inválido\"}");
+            return;
+        }
+
+        String method = exchange.getRequestMethod();
+
+        if ("DELETE".equalsIgnoreCase(method)) {
+            boolean ok = controller.deletarUsuario(id);
+            responderJson(exchange, ok ? 200 : 404, ok ? "{\"ok\":true}" : "{\"erro\":\"Usuário não encontrado\"}");
+
+        } else if ("PUT".equalsIgnoreCase(method)) {
+            Map<String, String> body = lerJsonSimples(exchange);
+            String username = body.getOrDefault("username", "").trim();
+            String senha = body.getOrDefault("senha", "");
+
+            if (username.isBlank() && senha.isBlank()) {
+                responderJson(exchange, 400, "{\"erro\":\"Informe username ou senha para atualizar\"}");
+                return;
+            }
+
+            boolean ok = true;
+            if (!username.isBlank()) {
+                ok = controller.atualizarUsernameUsuario(id, username);
+            }
+            if (ok && !senha.isBlank()) {
+                ok = controller.atualizarSenhaUsuario(id, senha);
+            }
+            responderJson(exchange, ok ? 200 : 400, ok ? "{\"ok\":true}" : "{\"erro\":\"Não foi possível atualizar o usuário\"}");
+
+        } else {
+            responderJson(exchange, 405, "{\"erro\":\"Método não permitido\"}");
+        }
+    }
+
     // ================= HELPERS =================
 
     private String pratoParaJson(Prato p) {
@@ -588,3 +682,5 @@ public class WebView {
         }
     }
 }
+
+

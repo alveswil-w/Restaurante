@@ -56,6 +56,13 @@ const relTotalPeriodo = document.getElementById("relTotalPeriodo");
 const corpoMaisVendidos = document.getElementById("corpoMaisVendidos");
 const corpoFaturamentoDia = document.getElementById("corpoFaturamentoDia");
 
+// ================= ELEMENTOS DE USUÁRIOS =================
+const API_USUARIOS = "/api/usuarios";
+const formUsuario = document.getElementById("formUsuario");
+const novoUsername = document.getElementById("novoUsername");
+const novaSenha = document.getElementById("novaSenha");
+const corpoUsuarios = document.getElementById("corpoUsuarios");
+
 let editando = false;
 let pedidoAtivo = null;
 
@@ -97,6 +104,7 @@ function mostrarApp() {
     carregarPedidos();
     if (typeof carregarMaisVendidos === "function") carregarMaisVendidos();
     if (typeof carregarFaturamentoPorDia === "function") carregarFaturamentoPorDia();
+    if (typeof carregarUsuarios === "function") carregarUsuarios();
 }
 
 async function fetchAutenticado(url, options = {}) {
@@ -396,7 +404,6 @@ async function carregarPedidos() {
     carregarFaturamento();
 }
 
-// ALTERADO: agora exibe a coluna dataPedido
 function renderizarPedidos(pedidos) {
     corpoTabelaPedidos.innerHTML = "";
 
@@ -590,6 +597,101 @@ if (btnRelFaturamento) {
     btnRelFaturamento.addEventListener("click", consultarFaturamentoPeriodo);
 }
 
+// ================= CRUD DE USUÁRIOS =================
+
+async function carregarUsuarios() {
+    if (!corpoUsuarios) return;
+    try {
+        const resp = await fetchAutenticado(API_USUARIOS, { cache: "no-store" });
+        if (!resp.ok) return;
+        const usuarios = await resp.json();
+        corpoUsuarios.innerHTML = usuarios.map(u => `
+            <tr>
+                <td class="text-muted small">#${u.id}</td>
+                <td class="fw-semibold">${u.username}</td>
+                <td class="text-end">
+                    <button class="btn btn-outline-dark btn-sm rounded-0 text-uppercase tracking-wide edit-user"
+                        data-id="${u.id}" data-username="${u.username}">Editar</button>
+                    <button class="btn btn-dark btn-sm rounded-0 text-uppercase tracking-wide"
+                        data-delete-user="${u.id}">Excluir</button>
+                </td>
+            </tr>
+        `).join("") || `<tr><td colspan="3" class="text-muted">Nenhum usuário.</td></tr>`;
+
+        corpoUsuarios.querySelectorAll("[data-delete-user]").forEach(btn => {
+            btn.addEventListener("click", async () => {
+                if (confirm("Deseja realmente excluir este usuário?")) {
+                    const resp = await fetchAutenticado(`${API_USUARIOS}/${btn.dataset.deleteUser}`, { method: "DELETE" });
+                    if (!resp.ok) {
+                        const msg = await extrairErro(resp, "Não foi possível excluir.");
+                        alert("Erro: " + msg);
+                        return;
+                    }
+                    carregarUsuarios();
+                }
+            });
+        });
+
+        corpoUsuarios.querySelectorAll(".edit-user").forEach(btn => {
+            btn.addEventListener("click", async () => {
+                const id = btn.dataset.id;
+                const novoNome = prompt("Novo username (deixe vazio para não alterar):", btn.dataset.username);
+                if (novoNome === null) return;
+                const novaSenhaVal = prompt("Nova senha (deixe vazio para não alterar):");
+                if (novaSenhaVal === null) return;
+
+                const payload = {};
+                if (novoNome.trim()) payload.username = novoNome.trim();
+                if (novaSenhaVal.trim()) payload.senha = novaSenhaVal.trim();
+
+                if (!payload.username && !payload.senha) {
+                    alert("Informe username ou senha.");
+                    return;
+                }
+
+                const resp = await fetchAutenticado(`${API_USUARIOS}/${id}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                if (!resp.ok) {
+                    const msg = await extrairErro(resp, "Não foi possível atualizar.");
+                    alert("Erro: " + msg);
+                    return;
+                }
+                carregarUsuarios();
+            });
+        });
+    } catch (e) {
+        console.error("Erro ao carregar usuários:", e);
+    }
+}
+
+if (formUsuario) {
+    formUsuario.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const username = novoUsername.value.trim();
+        const senha = novaSenha.value;
+        if (!username || !senha) {
+            alert("Informe username e senha.");
+            return;
+        }
+        const resp = await fetchAutenticado(API_USUARIOS, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, senha })
+        });
+        if (!resp.ok) {
+            const msg = await extrairErro(resp, "Não foi possível inserir usuário.");
+            alert("Erro: " + msg);
+            return;
+        }
+        novoUsername.value = "";
+        novaSenha.value = "";
+        carregarUsuarios();
+    });
+}
+
 // ================= INICIALIZAÇÃO =================
 
 if (getToken()) {
@@ -597,3 +699,4 @@ if (getToken()) {
 } else {
     mostrarLogin();
 }
+
